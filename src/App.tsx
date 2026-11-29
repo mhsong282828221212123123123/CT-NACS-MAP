@@ -208,6 +208,7 @@ export function App() {
   const [dataset, setDataset] = useState<NacsDataset | null>(null);
   const [dataError, setDataError] = useState<string | null>(null);
   const [loadingData, setLoadingData] = useState(true);
+  const [splashPhase, setSplashPhase] = useState<'show' | 'leaving' | 'gone'>('show');
   const [refreshingData, setRefreshingData] = useState(false);
   const [stationLiveChecking, setStationLiveChecking] = useState(false);
   const [stationLiveCheckedAt, setStationLiveCheckedAt] = useState<Record<string, string>>({});
@@ -655,8 +656,38 @@ export function App() {
     setSelectedId(null);
   }, []);
 
+  useEffect(() => {
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const leaveDelay = reduced ? 350 : 850;
+    const goneDelay = reduced ? 500 : 1300;
+    const t1 = window.setTimeout(() => setSplashPhase('leaving'), leaveDelay);
+    const t2 = window.setTimeout(() => setSplashPhase('gone'), goneDelay);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, []);
+
   return (
     <div className="app-shell">
+      {splashPhase !== 'gone' && (
+        <div
+          className={`intro-splash ${splashPhase === 'leaving' ? 'is-leaving' : ''}`}
+          onClick={() => setSplashPhase('leaving')}
+          role="presentation"
+        >
+          <div className="intro-splash-content">
+            <img
+              src={`${import.meta.env.BASE_URL}icon-512.png?v=2`}
+              alt=""
+              className="intro-splash-logo"
+              width={156}
+              height={156}
+            />
+            <div className="intro-splash-title">CT NACS 충전맵</div>
+          </div>
+        </div>
+      )}
       <header className="top-bar">
         <div className="brand">
           <img
