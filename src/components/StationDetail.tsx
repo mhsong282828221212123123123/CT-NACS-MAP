@@ -224,7 +224,7 @@ export function StationDetail({
                 ? '경유지 제거'
                 : canAddWaypoint
                   ? '이 충전소 경유하기'
-                  : '경유지 최대 5개'}
+                  : '경유지 최대 3개'}
             </button>
           )}
           {onSetAsGoal && (

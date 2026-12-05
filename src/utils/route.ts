@@ -2,6 +2,7 @@ import type { ActiveRoute, Coordinates, RouteOption, RoutePoint } from '../types
 import { calcDistanceKm } from './geo';
 
 export const ON_ROUTE_MAX_KM = 0.3;
+export const MAX_ROUTE_WAYPOINTS = 3;
 
 export type RouteSide = 'right' | 'left' | 'center';
 
@@ -265,7 +266,7 @@ export function buildNaverRouteAppUrl(route: ActiveRoute): string {
     ['sname', route.start.label || '출발지'],
   ];
 
-  route.waypoints.slice(0, 5).forEach((wp, idx) => {
+  route.waypoints.slice(0, MAX_ROUTE_WAYPOINTS).forEach((wp, idx) => {
     const n = idx + 1;
     pairs.push([`v${n}lat`, wp.lat.toFixed(6)]);
     pairs.push([`v${n}lng`, wp.lng.toFixed(6)]);
@@ -285,7 +286,7 @@ export function buildKakaoRouteAppUrl(route: ActiveRoute): string {
     `sp=${route.start.lat.toFixed(6)},${route.start.lng.toFixed(6)}`,
   ];
 
-  route.waypoints.slice(0, 5).forEach((wp, idx) => {
+  route.waypoints.slice(0, MAX_ROUTE_WAYPOINTS).forEach((wp, idx) => {
     const key = idx === 0 ? 'vp' : `vp${idx + 1}`;
     parts.push(`${key}=${wp.lat.toFixed(6)},${wp.lng.toFixed(6)}`);
   });
@@ -309,7 +310,7 @@ export function buildShareableRouteUrl(route: ActiveRoute, baseHref?: string): s
   params.set('rgn', route.goal.label || '도착지');
   params.set('ro', route.option);
 
-  for (const wp of route.waypoints.slice(0, 5)) {
+  for (const wp of route.waypoints.slice(0, MAX_ROUTE_WAYPOINTS)) {
     params.append(
       'rw',
       `${wp.lat.toFixed(5)},${wp.lng.toFixed(5)},${wp.statId || ''},${wp.label || '경유지'}`,
@@ -352,7 +353,7 @@ export function parseSharedRouteFromSearch(search: string): {
       : 'traoptimal';
 
   const waypoints: RoutePoint[] = [];
-  for (const rawWp of params.getAll('rw').slice(0, 5)) {
+  for (const rawWp of params.getAll('rw').slice(0, MAX_ROUTE_WAYPOINTS)) {
     const firstComma = rawWp.indexOf(',');
     const secondComma = firstComma >= 0 ? rawWp.indexOf(',', firstComma + 1) : -1;
     const thirdComma = secondComma >= 0 ? rawWp.indexOf(',', secondComma + 1) : -1;

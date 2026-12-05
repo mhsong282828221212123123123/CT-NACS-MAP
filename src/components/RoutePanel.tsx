@@ -25,6 +25,7 @@ import type {
 } from '../types';
 import { formatDistance, getOperatorShortName, isMobileDevice, isTeslaStation } from '../utils/geo';
 import {
+  MAX_ROUTE_WAYPOINTS,
   buildKakaoRouteAppUrl,
   buildNaverRouteAppUrl,
   buildShareableRouteUrl,
@@ -434,14 +435,19 @@ export function RoutePanel({
     shareTimerRef.current = window.setTimeout(() => setShareFeedback(null), 2500);
   };
 
+  const effectiveRoute = useMemo(
+    () => (activeRoute ? { ...activeRoute, waypoints } : null),
+    [activeRoute, waypoints],
+  );
+
   const handleShareRoute = async () => {
-    if (!activeRoute) return;
-    const shareUrl = buildShareableRouteUrl(activeRoute);
+    if (!effectiveRoute) return;
+    const shareUrl = buildShareableRouteUrl(effectiveRoute);
     const wpText =
-      activeRoute.waypoints.length > 0
-        ? ` (경유: ${activeRoute.waypoints.map((w) => w.label).join(' → ')})`
+      effectiveRoute.waypoints.length > 0
+        ? ` (경유: ${effectiveRoute.waypoints.map((w) => w.label).join(' → ')})`
         : '';
-    const title = `CT NACS 경로: ${activeRoute.start.label} → ${activeRoute.goal.label}`;
+    const title = `CT NACS 경로: ${effectiveRoute.start.label} → ${effectiveRoute.goal.label}`;
     const text = `${title}${wpText}`;
 
     if (mobile && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
@@ -560,7 +566,7 @@ export function RoutePanel({
             />
           </div>
 
-          {waypoints.length > 0 && (
+          {!activeRoute && waypoints.length > 0 && (
             <div className="route-waypoints-row">
               {waypoints.map((wp, idx) => (
                 <span key={`${wp.statId ?? wp.label}-${idx}`} className="route-waypoint-chip">
@@ -644,7 +650,7 @@ export function RoutePanel({
             >
               전체 충전소 함께 보기
             </button>
-            {onRouteCount > 0 && waypoints.length < 5 && (
+            {onRouteCount > 0 && waypoints.length < MAX_ROUTE_WAYPOINTS && (
               <button
                 type="button"
                 className={`route-chip ${showRecsManually ? 'selected' : ''}`}
@@ -655,13 +661,32 @@ export function RoutePanel({
             )}
           </div>
 
-          {mobile && (
+          {waypoints.length > 0 && (
+            <div className="route-waypoints-row">
+              {waypoints.map((wp, idx) => (
+                <span key={`${wp.statId ?? wp.label}-${idx}`} className="route-waypoint-chip">
+                  <span>
+                    경유{idx + 1}: {wp.label}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onRemoveWaypoint(idx)}
+                    aria-label={`경유 ${idx + 1} 삭제`}
+                  >
+                    <X size={12} />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+
+          {mobile && effectiveRoute && (
             <>
               <div className="route-share-row">
-                <a className="route-nav-btn naver" href={buildNaverRouteAppUrl(activeRoute)}>
+                <a className="route-nav-btn naver" href={buildNaverRouteAppUrl(effectiveRoute)}>
                   <Navigation size={13} /> 네이버지도
                 </a>
-                <a className="route-nav-btn kakao" href={buildKakaoRouteAppUrl(activeRoute)}>
+                <a className="route-nav-btn kakao" href={buildKakaoRouteAppUrl(effectiveRoute)}>
                   <Navigation size={13} /> 카카오맵
                 </a>
                 <button

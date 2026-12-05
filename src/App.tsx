@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ChevronDown,
+  ChevronUp,
   Crosshair,
   Download,
   ExternalLink,
@@ -35,6 +37,7 @@ import {
   isTeslaStation,
 } from './utils/geo';
 import {
+  MAX_ROUTE_WAYPOINTS,
   ON_ROUTE_MAX_KM,
   type RouteIndex,
   buildRouteIndex,
@@ -228,7 +231,7 @@ function insertWaypointInOrder(
   routeIndex: RouteIndex | null,
 ): RoutePoint[] {
   const deduped = existing.filter((wp) => wp.statId !== newPoint.statId);
-  if (deduped.length >= 5) return deduped;
+  if (deduped.length >= MAX_ROUTE_WAYPOINTS) return deduped;
 
   const progressFor = (pt: RoutePoint, fallbackIndex: number): number => {
     if (!routeIndex) return fallbackIndex;
@@ -369,6 +372,7 @@ export function App() {
   const [recommendations, setRecommendations] = useState<RouteRecommendation[]>([]);
   const [recLoading, setRecLoading] = useState(false);
   const [showRecsManually, setShowRecsManually] = useState(false);
+  const [mobileOnRouteCollapsed, setMobileOnRouteCollapsed] = useState(false);
   const routeReqSeqRef = useRef<number>(0);
   const recReqSeqRef = useRef<number>(0);
 
@@ -757,6 +761,11 @@ export function App() {
     [mapStations, selectedId],
   );
 
+  const onRouteStations = useMemo(
+    () => (activeRoute ? stationsWithDistance.filter((st) => Boolean(st.isOnRoute)) : []),
+    [activeRoute, stationsWithDistance],
+  );
+
   const refreshSingleStation = useCallback((statId: string) => {
     const seq = ++stationReqSeqRef.current;
     if (!STATUS_API_BASE) {
@@ -892,6 +901,7 @@ export function App() {
           path: payload.path,
         });
         setShowRecsManually(false);
+        setMobileOnRouteCollapsed(false);
         setRouteError(null);
       } catch {
         if (routeReqSeqRef.current !== seq) return;
@@ -1081,7 +1091,7 @@ export function App() {
       if (existingIdx >= 0) {
         nextWaypoints = routeWaypoints.filter((_, i) => i !== existingIdx);
       } else {
-        if (routeWaypoints.length >= 5) return;
+        if (routeWaypoints.length >= MAX_ROUTE_WAYPOINTS) return;
         nextWaypoints = insertWaypointInOrder(
           routeWaypoints,
           {
@@ -1139,7 +1149,7 @@ export function App() {
       routeModeOpen &&
       Boolean(activeRoute) &&
       Boolean(STATUS_API_BASE) &&
-      routeWaypoints.length < 5 &&
+      routeWaypoints.length < MAX_ROUTE_WAYPOINTS &&
       (onRouteCount === 0 || showRecsManually);
 
     if (!shouldRecommend || !activeRoute) {
@@ -1668,6 +1678,113 @@ export function App() {
             </div>
           )}
 
+          {routeModeOpen &&
+            activeRoute &&
+            onRouteStations.length > 0 &&
+            !selectedStation &&
+            !pickTarget && (
+              <section
+                className={`mobile-onroute-sheet ${mobileOnRouteCollapsed ? 'is-collapsed' : ''}`}
+                aria-label="경로상 충전소 목록"
+              >
+                <div className="mobile-onroute-header">
+                  <div className="mobile-onroute-title">
+                    <strong>경로상 충전소 {onRouteStations.length}곳</strong>
+                    <span className="mobile-onroute-wp-count">
+                      경유 {routeWaypoints.length}/{MAX_ROUTE_WAYPOINTS}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="mobile-onroute-toggle"
+                    onClick={() => setMobileOnRouteCollapsed((prev) => !prev)}
+                  >
+                    {mobileOnRouteCollapsed ? (
+                      <>
+                        <ChevronUp size={13} /> 펼치기
+                      </>
+                    ) : (
+                      <>
+                        <ChevronDown size={13} /> 접기
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {!mobileOnRouteCollapsed && (
+                  <div className="mobile-onroute-list">
+                    {onRouteStations.map((station) => {
+                      const isTesla = isTeslaStation(station);
+                      const isWp = routeWaypoints.some((wp) => wp.statId === station.statId);
+                      const wpFull = routeWaypoints.length >= MAX_ROUTE_WAYPOINTS;
+                      const noLive = station.hasLiveStatus === false;
+                      const statusClass = noLive
+                        ? 'sc'
+                        : station.availableCount > 0
+                          ? 'ok'
+                          : station.chargingCount > 0
+                            ? 'charging'
+                            : 'offline';
+                      const statusLabel = noLive
+                        ? '슈퍼차저'
+                        : station.availableCount > 0
+                          ? '충전가능'
+                          : station.chargingCount > 0
+                            ? '충전중'
+                            : '이용불가';
+                      const seatsLabel = noLive
+                        ? `총 ${station.totalCount}기`
+                        : `여유 ${station.availableCount}/${station.totalCount}자리`;
+
+                      return (
+                        <div
+                          key={station.statId}
+                          className={`mobile-onroute-item ${isWp ? 'is-waypoint' : ''}`}
+                        >
+                          <button
+                            type="button"
+                            className="mobile-onroute-main"
+                            onClick={() => handleSelectStation(station)}
+                          >
+                            <div className="mobile-onroute-name-row">
+                              {isTesla ? (
+                                <span className="operator-tag tesla">
+                                  <TeslaEmblem size={9} />
+                                  <span>테슬라</span>
+                                </span>
+                              ) : (
+                                <span className="operator-tag">{getOperatorShortName(station)}</span>
+                              )}
+                              <span className="mobile-onroute-name">{station.statNm}</span>
+                              {station.routeProgressKm != null && (
+                                <span className="mobile-onroute-prog">
+                                  {formatDistance(station.routeProgressKm)}
+                                </span>
+                              )}
+                            </div>
+                            <div className="mobile-onroute-status-row">
+                              <span className={`mobile-onroute-status ${statusClass}`}>
+                                {statusLabel}
+                              </span>
+                              <span className="mobile-onroute-seats">{seatsLabel}</span>
+                            </div>
+                          </button>
+                          <button
+                            type="button"
+                            className={`mobile-onroute-wp-btn ${isWp ? 'is-active' : ''}`}
+                            disabled={!isWp && wpFull}
+                            onClick={() => handleToggleStationWaypoint(station)}
+                          >
+                            {isWp ? '경유중 ×' : wpFull ? '최대 3' : '경유'}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            )}
+
           {selectedStation && (
             <StationDetail
               station={selectedStation}
@@ -1677,7 +1794,7 @@ export function App() {
               onClose={handleCloseStation}
               routeModeOpen={routeModeOpen}
               isWaypoint={routeWaypoints.some((wp) => wp.statId === selectedStation.statId)}
-              canAddWaypoint={routeWaypoints.length < 5}
+              canAddWaypoint={routeWaypoints.length < MAX_ROUTE_WAYPOINTS}
               onToggleWaypoint={handleToggleStationWaypoint}
               onSetAsGoal={handleSetStationAsGoal}
             />
