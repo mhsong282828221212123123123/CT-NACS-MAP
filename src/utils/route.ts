@@ -295,27 +295,6 @@ export function buildKakaoRouteAppUrl(route: ActiveRoute): string {
   return `kakaomap://route?${parts.join('&')}`;
 }
 
-export function buildGoogleRouteWebUrl(route: ActiveRoute): string {
-  const pairs: Array<[string, string]> = [
-    ['api', '1'],
-    ['origin', `${route.start.lat.toFixed(6)},${route.start.lng.toFixed(6)}`],
-    ['destination', `${route.goal.lat.toFixed(6)},${route.goal.lng.toFixed(6)}`],
-    ['travelmode', 'driving'],
-  ];
-
-  if (route.waypoints.length > 0) {
-    pairs.push([
-      'waypoints',
-      route.waypoints
-        .slice(0, 5)
-        .map((wp) => `${wp.lat.toFixed(6)},${wp.lng.toFixed(6)}`)
-        .join('|'),
-    ]);
-  }
-
-  return `https://www.google.com/maps/dir/?${encodeQueryPairs(pairs)}`;
-}
-
 export function buildShareableRouteUrl(route: ActiveRoute, baseHref?: string): string {
   const fallbackOrigin =
     typeof window !== 'undefined'

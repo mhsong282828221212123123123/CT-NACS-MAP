@@ -25,7 +25,6 @@ import type {
 } from '../types';
 import { formatDistance, getOperatorShortName, isMobileDevice, isTeslaStation } from '../utils/geo';
 import {
-  buildGoogleRouteWebUrl,
   buildKakaoRouteAppUrl,
   buildNaverRouteAppUrl,
   buildShareableRouteUrl,
@@ -656,36 +655,27 @@ export function RoutePanel({
             )}
           </div>
 
-          <div className="route-share-row">
-            {mobile ? (
-              <>
+          {mobile && (
+            <>
+              <div className="route-share-row">
                 <a className="route-nav-btn naver" href={buildNaverRouteAppUrl(activeRoute)}>
                   <Navigation size={13} /> 네이버지도
                 </a>
                 <a className="route-nav-btn kakao" href={buildKakaoRouteAppUrl(activeRoute)}>
                   <Navigation size={13} /> 카카오맵
                 </a>
-              </>
-            ) : (
-              <a
-                className="route-nav-btn google"
-                href={buildGoogleRouteWebUrl(activeRoute)}
-                target="_blank"
-                rel="noreferrer"
-              >
-                <Navigation size={13} /> 구글지도
-              </a>
-            )}
-            <button
-              type="button"
-              className="route-nav-btn share"
-              onClick={() => void handleShareRoute()}
-            >
-              <Share2 size={13} /> 경로 공유
-            </button>
-          </div>
+                <button
+                  type="button"
+                  className="route-nav-btn share"
+                  onClick={() => void handleShareRoute()}
+                >
+                  <Share2 size={13} /> 경로 공유
+                </button>
+              </div>
 
-          {shareFeedback && <div className="route-share-feedback">{shareFeedback}</div>}
+              {shareFeedback && <div className="route-share-feedback">{shareFeedback}</div>}
+            </>
+          )}
         </div>
       )}
 
