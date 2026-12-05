@@ -41,6 +41,7 @@ import {
   estimateDetourKm,
   isOppositeDirectionRestArea,
   measureStationOnRoute,
+  parseSharedRouteFromSearch,
 } from './utils/route';
 import {
   type AnalyticsConsent,
@@ -342,11 +343,24 @@ export function App() {
     onlyPublic: false,
   });
 
-  const [routeModeOpen, setRouteModeOpen] = useState(false);
-  const [routeStart, setRouteStart] = useState<RoutePoint | null>(null);
-  const [routeGoal, setRouteGoal] = useState<RoutePoint | null>(null);
-  const [routeWaypoints, setRouteWaypoints] = useState<RoutePoint[]>([]);
-  const [routeOption, setRouteOption] = useState<RouteOption>('traoptimal');
+  const initialSharedRoute = useMemo(() => {
+    if (typeof window === 'undefined') return null;
+    return parseSharedRouteFromSearch(window.location.search);
+  }, []);
+
+  const [routeModeOpen, setRouteModeOpen] = useState<boolean>(() => Boolean(initialSharedRoute));
+  const [routeStart, setRouteStart] = useState<RoutePoint | null>(
+    () => initialSharedRoute?.start ?? null,
+  );
+  const [routeGoal, setRouteGoal] = useState<RoutePoint | null>(
+    () => initialSharedRoute?.goal ?? null,
+  );
+  const [routeWaypoints, setRouteWaypoints] = useState<RoutePoint[]>(
+    () => initialSharedRoute?.waypoints ?? [],
+  );
+  const [routeOption, setRouteOption] = useState<RouteOption>(
+    () => initialSharedRoute?.option ?? 'traoptimal',
+  );
   const [showAllStationsWithRoute, setShowAllStationsWithRoute] = useState<boolean>(false);
   const [activeRoute, setActiveRoute] = useState<ActiveRoute | null>(null);
   const [routeLoading, setRouteLoading] = useState(false);
@@ -472,13 +486,14 @@ export function App() {
 
   useEffect(() => {
     void loadDataset();
+    const shouldMoveMapOnGps = !initialSharedRoute;
 
     let permissionStatus: PermissionStatus | null = null;
     const handlePermChange = () => {
       if (!permissionStatus) return;
       setGpsPermission(permissionStatus.state);
       if (permissionStatus.state === 'granted') {
-        requestGps(true);
+        requestGps(shouldMoveMapOnGps);
       }
     };
 
@@ -490,7 +505,7 @@ export function App() {
           setGpsPermission(status.state);
           status.addEventListener('change', handlePermChange);
           if (status.state !== 'denied') {
-            requestGps(true);
+            requestGps(shouldMoveMapOnGps);
           } else {
             setGpsStatus('error');
             setGpsError(
@@ -499,16 +514,16 @@ export function App() {
           }
         })
         .catch(() => {
-          requestGps(true);
+          requestGps(shouldMoveMapOnGps);
         });
     } else {
-      requestGps(true);
+      requestGps(shouldMoveMapOnGps);
     }
 
     return () => {
       permissionStatus?.removeEventListener('change', handlePermChange);
     };
-  }, [loadDataset, requestGps]);
+  }, [loadDataset, requestGps, initialSharedRoute]);
 
   useEffect(() => {
     const AUTO_REFRESH_MS = 60_000;
@@ -890,6 +905,18 @@ export function App() {
     },
     [],
   );
+
+  const sharedLoadedRef = useRef(false);
+  useEffect(() => {
+    if (sharedLoadedRef.current || !initialSharedRoute) return;
+    sharedLoadedRef.current = true;
+    void requestRoute(
+      initialSharedRoute.start,
+      initialSharedRoute.goal,
+      initialSharedRoute.waypoints,
+      initialSharedRoute.option,
+    );
+  }, [initialSharedRoute, requestRoute]);
 
   const handleToggleRouteMode = useCallback(() => {
     if (routeModeOpen) {

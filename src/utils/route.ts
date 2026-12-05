@@ -1,4 +1,4 @@
-import type { Coordinates } from '../types';
+import type { ActiveRoute, Coordinates, RouteOption, RoutePoint } from '../types';
 import { calcDistanceKm } from './geo';
 
 export const ON_ROUTE_MAX_KM = 0.3;
@@ -236,4 +236,177 @@ export function formatDeltaDurationMs(ms: number): string {
 export function formatWon(won: number): string {
   if (!Number.isFinite(won) || won <= 0) return '무료';
   return `${Math.round(won).toLocaleString('ko-KR')}원`;
+}
+
+const NAVER_APP_NAME = 'mhsong282828221212123123123.github.io';
+
+function encodeQueryPairs(pairs: Array<[string, string]>): string {
+  return pairs.map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
+}
+
+function isValidKoreaCoord(lat: number, lng: number): boolean {
+  return (
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    lat >= 32 &&
+    lat <= 39.5 &&
+    lng >= 124 &&
+    lng <= 133
+  );
+}
+
+/**
+ * Builds an nmap://route/car URL preserving %20 spacing for Naver Map mobile app.
+ */
+export function buildNaverRouteAppUrl(route: ActiveRoute): string {
+  const pairs: Array<[string, string]> = [
+    ['slat', route.start.lat.toFixed(6)],
+    ['slng', route.start.lng.toFixed(6)],
+    ['sname', route.start.label || '출발지'],
+  ];
+
+  route.waypoints.slice(0, 5).forEach((wp, idx) => {
+    const n = idx + 1;
+    pairs.push([`v${n}lat`, wp.lat.toFixed(6)]);
+    pairs.push([`v${n}lng`, wp.lng.toFixed(6)]);
+    pairs.push([`v${n}name`, wp.label || `경유지 ${n}`]);
+  });
+
+  pairs.push(['dlat', route.goal.lat.toFixed(6)]);
+  pairs.push(['dlng', route.goal.lng.toFixed(6)]);
+  pairs.push(['dname', route.goal.label || '도착지']);
+  pairs.push(['appname', NAVER_APP_NAME]);
+
+  return `nmap://route/car?${encodeQueryPairs(pairs)}`;
+}
+
+export function buildKakaoRouteAppUrl(route: ActiveRoute): string {
+  const parts: string[] = [
+    `sp=${route.start.lat.toFixed(6)},${route.start.lng.toFixed(6)}`,
+  ];
+
+  route.waypoints.slice(0, 5).forEach((wp, idx) => {
+    const key = idx === 0 ? 'vp' : `vp${idx + 1}`;
+    parts.push(`${key}=${wp.lat.toFixed(6)},${wp.lng.toFixed(6)}`);
+  });
+
+  parts.push(`ep=${route.goal.lat.toFixed(6)},${route.goal.lng.toFixed(6)}`);
+  parts.push('by=car');
+  return `kakaomap://route?${parts.join('&')}`;
+}
+
+export function buildGoogleRouteWebUrl(route: ActiveRoute): string {
+  const pairs: Array<[string, string]> = [
+    ['api', '1'],
+    ['origin', `${route.start.lat.toFixed(6)},${route.start.lng.toFixed(6)}`],
+    ['destination', `${route.goal.lat.toFixed(6)},${route.goal.lng.toFixed(6)}`],
+    ['travelmode', 'driving'],
+  ];
+
+  if (route.waypoints.length > 0) {
+    pairs.push([
+      'waypoints',
+      route.waypoints
+        .slice(0, 5)
+        .map((wp) => `${wp.lat.toFixed(6)},${wp.lng.toFixed(6)}`)
+        .join('|'),
+    ]);
+  }
+
+  return `https://www.google.com/maps/dir/?${encodeQueryPairs(pairs)}`;
+}
+
+export function buildShareableRouteUrl(route: ActiveRoute, baseHref?: string): string {
+  const fallbackOrigin =
+    typeof window !== 'undefined'
+      ? `${window.location.origin}${window.location.pathname}`
+      : 'https://mhsong282828221212123123123.github.io/CT-NACS-MAP/';
+  const url = new URL(baseHref || fallbackOrigin);
+  const params = new URLSearchParams();
+  params.set('route', '1');
+  params.set('rs', `${route.start.lat.toFixed(5)},${route.start.lng.toFixed(5)}`);
+  params.set('rsn', route.start.label || '출발지');
+  params.set('rg', `${route.goal.lat.toFixed(5)},${route.goal.lng.toFixed(5)}`);
+  params.set('rgn', route.goal.label || '도착지');
+  params.set('ro', route.option);
+
+  for (const wp of route.waypoints.slice(0, 5)) {
+    params.append(
+      'rw',
+      `${wp.lat.toFixed(5)},${wp.lng.toFixed(5)},${wp.statId || ''},${wp.label || '경유지'}`,
+    );
+  }
+
+  url.search = params.toString();
+  url.hash = '';
+  return url.toString();
+}
+
+export function parseSharedRouteFromSearch(search: string): {
+  start: RoutePoint;
+  goal: RoutePoint;
+  waypoints: RoutePoint[];
+  option: RouteOption;
+} | null {
+  if (!search) return null;
+  const params = new URLSearchParams(search);
+  if (params.get('route') !== '1') return null;
+
+  const parsePair = (raw: string | null): Coordinates | null => {
+    if (!raw) return null;
+    const parts = raw.split(',');
+    if (parts.length !== 2) return null;
+    const lat = Number(parts[0].trim());
+    const lng = Number(parts[1].trim());
+    if (!isValidKoreaCoord(lat, lng)) return null;
+    return { lat, lng };
+  };
+
+  const startCoord = parsePair(params.get('rs'));
+  const goalCoord = parsePair(params.get('rg'));
+  if (!startCoord || !goalCoord) return null;
+
+  const rawOption = params.get('ro');
+  const option: RouteOption =
+    rawOption === 'trafast' || rawOption === 'traavoidtoll' || rawOption === 'traoptimal'
+      ? rawOption
+      : 'traoptimal';
+
+  const waypoints: RoutePoint[] = [];
+  for (const rawWp of params.getAll('rw').slice(0, 5)) {
+    const firstComma = rawWp.indexOf(',');
+    const secondComma = firstComma >= 0 ? rawWp.indexOf(',', firstComma + 1) : -1;
+    const thirdComma = secondComma >= 0 ? rawWp.indexOf(',', secondComma + 1) : -1;
+    if (firstComma < 0 || secondComma < 0) continue;
+
+    const lat = Number(rawWp.slice(0, firstComma).trim());
+    const lng = Number(rawWp.slice(firstComma + 1, secondComma).trim());
+    if (!isValidKoreaCoord(lat, lng)) continue;
+
+    const statId =
+      thirdComma >= 0
+        ? rawWp.slice(secondComma + 1, thirdComma).trim()
+        : rawWp.slice(secondComma + 1).trim();
+    const label = thirdComma >= 0 ? rawWp.slice(thirdComma + 1).trim() : '';
+
+    waypoints.push({
+      lat,
+      lng,
+      statId: statId || undefined,
+      label: label || `경유지 ${waypoints.length + 1}`,
+    });
+  }
+
+  return {
+    start: {
+      ...startCoord,
+      label: params.get('rsn')?.trim() || '출발지',
+    },
+    goal: {
+      ...goalCoord,
+      label: params.get('rgn')?.trim() || '도착지',
+    },
+    waypoints,
+    option,
+  };
 }

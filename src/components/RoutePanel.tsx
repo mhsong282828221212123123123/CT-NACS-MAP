@@ -10,6 +10,7 @@ import {
   Plus,
   RotateCcw,
   Search,
+  Share2,
   Sparkles,
   X,
 } from 'lucide-react';
@@ -22,8 +23,12 @@ import type {
   RoutePoint,
   RouteRecommendation,
 } from '../types';
-import { formatDistance, getOperatorShortName, isTeslaStation } from '../utils/geo';
+import { formatDistance, getOperatorShortName, isMobileDevice, isTeslaStation } from '../utils/geo';
 import {
+  buildGoogleRouteWebUrl,
+  buildKakaoRouteAppUrl,
+  buildNaverRouteAppUrl,
+  buildShareableRouteUrl,
   formatDeltaDistanceM,
   formatDeltaDurationMs,
   formatDurationMs,
@@ -340,9 +345,13 @@ export function RoutePanel({
   onClose,
 }: RoutePanelProps) {
   const [collapsed, setCollapsed] = useState(false);
+  const [shareFeedback, setShareFeedback] = useState<string | null>(null);
   const lastCollapsedRouteRef = useRef<ActiveRoute | null>(null);
+  const shareTimerRef = useRef<number | null>(null);
+  const mobile = isMobileDevice();
 
   useEffect(() => {
+    setShareFeedback(null);
     if (!activeRoute) {
       lastCollapsedRouteRef.current = null;
       return;
@@ -356,6 +365,49 @@ export function RoutePanel({
       setCollapsed(true);
     }
   }, [activeRoute]);
+
+  useEffect(() => {
+    return () => {
+      if (shareTimerRef.current !== null) {
+        window.clearTimeout(shareTimerRef.current);
+      }
+    };
+  }, []);
+
+  const showTimedFeedback = (msg: string) => {
+    setShareFeedback(msg);
+    if (shareTimerRef.current !== null) {
+      window.clearTimeout(shareTimerRef.current);
+    }
+    shareTimerRef.current = window.setTimeout(() => setShareFeedback(null), 2500);
+  };
+
+  const handleShareRoute = async () => {
+    if (!activeRoute) return;
+    const shareUrl = buildShareableRouteUrl(activeRoute);
+    const wpText =
+      activeRoute.waypoints.length > 0
+        ? ` (경유: ${activeRoute.waypoints.map((w) => w.label).join(' → ')})`
+        : '';
+    const title = `CT NACS 경로: ${activeRoute.start.label} → ${activeRoute.goal.label}`;
+    const text = `${title}${wpText}`;
+
+    if (mobile && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ title, text, url: shareUrl });
+        return;
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+      }
+    }
+
+    try {
+      await navigator.clipboard?.writeText(shareUrl);
+      showTimedFeedback('경로 링크가 복사되었습니다');
+    } catch {
+      showTimedFeedback('주소창 복사에 실패했습니다');
+    }
+  };
 
   const distanceText = activeRoute ? formatRouteDistanceM(activeRoute.summary.distance) : '';
   const durationText = activeRoute ? formatDurationMs(activeRoute.summary.duration) : '';
@@ -550,6 +602,37 @@ export function RoutePanel({
               </button>
             )}
           </div>
+
+          <div className="route-share-row">
+            {mobile ? (
+              <>
+                <a className="route-nav-btn naver" href={buildNaverRouteAppUrl(activeRoute)}>
+                  <Navigation size={13} /> 네이버지도
+                </a>
+                <a className="route-nav-btn kakao" href={buildKakaoRouteAppUrl(activeRoute)}>
+                  <Navigation size={13} /> 카카오맵
+                </a>
+              </>
+            ) : (
+              <a
+                className="route-nav-btn google"
+                href={buildGoogleRouteWebUrl(activeRoute)}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <Navigation size={13} /> 구글지도
+              </a>
+            )}
+            <button
+              type="button"
+              className="route-nav-btn share"
+              onClick={() => void handleShareRoute()}
+            >
+              <Share2 size={13} /> 경로 공유
+            </button>
+          </div>
+
+          {shareFeedback && <div className="route-share-feedback">{shareFeedback}</div>}
         </div>
       )}
 

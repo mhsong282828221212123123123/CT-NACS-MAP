@@ -2204,6 +2204,55 @@ body,
   font-weight: 700;
 }
 
+.route-share-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.route-nav-btn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.route-nav-btn.naver {
+  background: #03c75a;
+  color: #ffffff;
+}
+
+.route-nav-btn.kakao {
+  background: #fee500;
+  color: #191919;
+}
+
+.route-nav-btn.google {
+  background: #2563eb;
+  color: #ffffff;
+}
+
+.route-nav-btn.share {
+  background: #0f172a;
+  color: #ffffff;
+}
+
+.route-share-feedback {
+  font-size: 11px;
+  font-weight: 700;
+  color: #0284c7;
+  text-align: center;
+}
+
 .spin-icon {
   animation: spin 0.9s linear infinite;
 }
