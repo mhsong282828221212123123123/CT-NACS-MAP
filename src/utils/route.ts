@@ -1,6 +1,10 @@
 import type { Coordinates } from '../types';
 import { calcDistanceKm } from './geo';
 
+export const ON_ROUTE_MAX_KM = 0.3;
+
+export type RouteSide = 'right' | 'left' | 'center';
+
 export interface RouteVertex {
   lat: number;
   lng: number;
@@ -9,6 +13,7 @@ export interface RouteVertex {
 
 export interface RouteIndex {
   vertices: RouteVertex[];
+  totalKm: number;
   minLat: number;
   maxLat: number;
   minLng: number;
@@ -21,7 +26,7 @@ const KM_PER_DEG_LAT = 111.32;
 
 /**
  * Builds a decimated polyline index with cumulative distances along the route
- * so station offset & progress checks run quickly in the browser.
+ * so station offset, direction side, and progress checks run quickly in the browser.
  */
 export function buildRouteIndex(path: [number, number][]): RouteIndex | null {
   if (!Array.isArray(path) || path.length < 2) return null;
@@ -71,6 +76,7 @@ export function buildRouteIndex(path: [number, number][]): RouteIndex | null {
   const refLatRad = (((minLat + maxLat) / 2) * Math.PI) / 180;
   return {
     vertices,
+    totalKm: vertices[vertices.length - 1].cumKm,
     minLat,
     maxLat,
     minLng,
@@ -81,14 +87,14 @@ export function buildRouteIndex(path: [number, number][]): RouteIndex | null {
 }
 
 /**
- * Computes minimum perpendicular distance (km) from a station to the route polyline
- * and cumulative route distance (km) from the start to the closest projected point.
+ * Computes minimum perpendicular distance (km), cumulative progress (km),
+ * and side relative to travel direction ('right' = driving side in KR, 'left' = opposite).
  */
 export function measureStationOnRoute(
   station: Coordinates,
   routeIndex: RouteIndex,
-  maxCheckKm = 25,
-): { offsetKm: number; progressKm: number } | null {
+  maxCheckKm = 30,
+): { offsetKm: number; progressKm: number; side: RouteSide } | null {
   const latMargin = maxCheckKm / KM_PER_DEG_LAT + 0.05;
   const lngMargin = maxCheckKm / (KM_PER_DEG_LAT * Math.max(0.2, routeIndex.cosRefLat)) + 0.05;
 
@@ -108,6 +114,7 @@ export function measureStationOnRoute(
   const { vertices } = routeIndex;
   let bestDistSq = Infinity;
   let bestProgressKm = 0;
+  let bestCross = 0;
 
   let ax = vertices[0].lng * kmPerDegLng;
   let ay = vertices[0].lat * KM_PER_DEG_LAT;
@@ -138,16 +145,60 @@ export function measureStationOnRoute(
     if (distSq < bestDistSq) {
       bestDistSq = distSq;
       bestProgressKm = a.cumKm + t * (b.cumKm - a.cumKm);
+      bestCross = abx * (py - ay) - aby * (px - ax);
     }
 
     ax = bx;
     ay = by;
   }
 
+  const offsetKm = Math.sqrt(bestDistSq);
+  const side: RouteSide = offsetKm <= 0.015 ? 'center' : bestCross < 0 ? 'right' : 'left';
+
   return {
-    offsetKm: Math.sqrt(bestDistSq),
+    offsetKm,
     progressKm: bestProgressKm,
+    side,
   };
+}
+
+/**
+ * Excludes highway rest areas situated on the opposite-direction carriageway
+ * (left side in right-hand traffic Korea), while keeping bidirectional integrated plazas.
+ */
+export function isOppositeDirectionRestArea(stationName: string, side: RouteSide): boolean {
+  if (side !== 'left') return false;
+  if (!/휴게소|Rest Area/i.test(stationName)) return false;
+  if (/덕평|Deokpyeong|내린천/i.test(stationName)) return false;
+  return true;
+}
+
+function findVertexAtKm(vertices: RouteVertex[], targetKm: number): RouteVertex {
+  let lo = 0;
+  let hi = vertices.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (vertices[mid].cumKm < targetKm) lo = mid + 1;
+    else hi = mid;
+  }
+  return vertices[lo];
+}
+
+/**
+ * Estimates geometric detour overhead (km) of visiting a candidate station
+ * between route progress (progressKm - 5km) and (progressKm + 5km).
+ */
+export function estimateDetourKm(
+  station: Coordinates,
+  routeIndex: RouteIndex,
+  progressKm: number,
+): number {
+  const { vertices, totalKm } = routeIndex;
+  const p1 = findVertexAtKm(vertices, Math.max(0, progressKm - 5));
+  const p2 = findVertexAtKm(vertices, Math.min(totalKm, progressKm + 5));
+  const baseSpan = Math.max(0, p2.cumKm - p1.cumKm);
+  const viaStation = calcDistanceKm(p1, station) + calcDistanceKm(station, p2);
+  return Math.max(0, viaStation - baseSpan);
 }
 
 export function formatDurationMs(ms: number): string {
@@ -166,6 +217,20 @@ export function formatRouteDistanceM(meters: number): string {
   const km = meters / 1000;
   if (km < 10) return `${km.toFixed(1)}km`;
   return `${Math.round(km)}km`;
+}
+
+export function formatDeltaDistanceM(meters: number): string {
+  if (!Number.isFinite(meters) || meters <= 50) return '변동 없음';
+  if (meters < 1000) return `+${Math.round(meters / 50) * 50}m`;
+  const km = meters / 1000;
+  if (km < 10) return `+${km.toFixed(1)}km`;
+  return `+${Math.round(km)}km`;
+}
+
+export function formatDeltaDurationMs(ms: number): string {
+  if (!Number.isFinite(ms) || ms <= 0) return '변동 없음';
+  if (ms < 60000) return '+1분 미만';
+  return `+${formatDurationMs(ms)}`;
 }
 
 export function formatWon(won: number): string {

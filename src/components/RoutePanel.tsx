@@ -7,8 +7,10 @@ import {
   Loader2,
   MapPin,
   Navigation,
+  Plus,
   RotateCcw,
   Search,
+  Sparkles,
   X,
 } from 'lucide-react';
 import type {
@@ -18,20 +20,31 @@ import type {
   NacsStation,
   RouteOption,
   RoutePoint,
+  RouteRecommendation,
 } from '../types';
-import { formatDurationMs, formatRouteDistanceM, formatWon } from '../utils/route';
+import { formatDistance, getOperatorShortName, isTeslaStation } from '../utils/geo';
+import {
+  formatDeltaDistanceM,
+  formatDeltaDurationMs,
+  formatDurationMs,
+  formatRouteDistanceM,
+  formatWon,
+} from '../utils/route';
+import { TeslaEmblem } from './TeslaEmblem';
 
 interface RoutePanelProps {
   startPoint: RoutePoint | null;
   goalPoint: RoutePoint | null;
   waypoints: RoutePoint[];
   routeOption: RouteOption;
-  corridorKm: number;
-  onlyAlongRoute: boolean;
+  showAllStationsWithRoute: boolean;
   activeRoute: ActiveRoute | null;
   routeLoading: boolean;
   routeError: string | null;
-  matchedCount: number;
+  onRouteCount: number;
+  recommendations: RouteRecommendation[];
+  recLoading: boolean;
+  showRecsManually: boolean;
   pickTarget: MapPickTarget;
   userLocation: Coordinates | null;
   stations: NacsStation[];
@@ -42,8 +55,9 @@ interface RoutePanelProps {
   onRemoveWaypoint: (index: number) => void;
   onSetPickTarget: (target: MapPickTarget) => void;
   onChangeOption: (option: RouteOption) => void;
-  onChangeCorridor: (km: number) => void;
-  onToggleOnlyAlongRoute: () => void;
+  onToggleShowAllStations: () => void;
+  onToggleShowRecs: () => void;
+  onAcceptRecommendation: (rec: RouteRecommendation) => void;
   onSearchRoute: () => void;
   onClearRoute: () => void;
   onClose: () => void;
@@ -64,8 +78,6 @@ const ROUTE_OPTION_LABELS: Array<{ id: RouteOption; label: string }> = [
   { id: 'trafast', label: '빠른길' },
   { id: 'traavoidtoll', label: '무료우선' },
 ];
-
-const CORRIDOR_OPTIONS = [1, 3, 5, 10];
 
 interface PointFieldProps {
   role: 'start' | 'goal';
@@ -302,12 +314,14 @@ export function RoutePanel({
   goalPoint,
   waypoints,
   routeOption,
-  corridorKm,
-  onlyAlongRoute,
+  showAllStationsWithRoute,
   activeRoute,
   routeLoading,
   routeError,
-  matchedCount,
+  onRouteCount,
+  recommendations,
+  recLoading,
+  showRecsManually,
   pickTarget,
   userLocation,
   stations,
@@ -318,8 +332,9 @@ export function RoutePanel({
   onRemoveWaypoint,
   onSetPickTarget,
   onChangeOption,
-  onChangeCorridor,
-  onToggleOnlyAlongRoute,
+  onToggleShowAllStations,
+  onToggleShowRecs,
+  onAcceptRecommendation,
   onSearchRoute,
   onClearRoute,
   onClose,
@@ -345,13 +360,14 @@ export function RoutePanel({
   const distanceText = activeRoute ? formatRouteDistanceM(activeRoute.summary.distance) : '';
   const durationText = activeRoute ? formatDurationMs(activeRoute.summary.duration) : '';
   const tollText = activeRoute ? formatWon(activeRoute.summary.tollFare) : '';
+  const showRecSection = Boolean(activeRoute && (onRouteCount === 0 || showRecsManually));
 
   return (
-    <section className={`route-panel ${collapsed ? 'is-collapsed' : ''}`} aria-label="경로 충전소 탐색">
+    <section className={`route-panel ${collapsed ? 'is-collapsed' : ''}`} aria-label="경로상 충전소 탐색">
       <div className="route-panel-header">
         <div className="route-panel-title">
           <Navigation size={15} />
-          <span>경로 주변 충전소 찾기</span>
+          <span>경로상 충전소 찾기</span>
         </div>
         <div className="route-panel-header-actions">
           {activeRoute && (
@@ -511,31 +527,109 @@ export function RoutePanel({
             <strong>총 {distanceText}</strong>
             <span>· 약 {durationText}</span>
             <span>· 통행료 {tollText}</span>
-            <span className="route-matched-badge">경로 주변 {matchedCount}곳</span>
+            <span className={`route-matched-badge ${onRouteCount === 0 ? 'is-empty' : ''}`}>
+              경로상 {onRouteCount}곳
+            </span>
           </div>
 
           <div className="route-corridor-row">
-            <span className="route-corridor-label">반경</span>
-            <div className="route-chip-group" role="group" aria-label="경로 반경 필터">
-              {CORRIDOR_OPTIONS.map((km) => (
-                <button
-                  key={km}
-                  type="button"
-                  className={`route-chip ${corridorKm === km ? 'selected' : ''}`}
-                  onClick={() => onChangeCorridor(km)}
-                >
-                  {km}km
-                </button>
-              ))}
-            </div>
             <button
               type="button"
-              className={`route-chip ${onlyAlongRoute ? 'selected-blue' : ''}`}
-              onClick={onToggleOnlyAlongRoute}
+              className={`route-chip ${showAllStationsWithRoute ? 'selected-blue' : ''}`}
+              onClick={onToggleShowAllStations}
             >
-              경로 주변만
+              전체 충전소 함께 보기
             </button>
+            {onRouteCount > 0 && waypoints.length < 5 && (
+              <button
+                type="button"
+                className={`route-chip ${showRecsManually ? 'selected' : ''}`}
+                onClick={onToggleShowRecs}
+              >
+                + 경유 추천
+              </button>
+            )}
           </div>
+        </div>
+      )}
+
+      {showRecSection && (
+        <div className="route-rec-section">
+          <div className="route-rec-header">
+            <div className="route-rec-title">
+              <Sparkles size={13} />
+              <strong>
+                {onRouteCount === 0
+                  ? '경로상에 충전소가 없습니다'
+                  : '경로 변경 최소 추천 경유 충전소'}
+              </strong>
+            </div>
+            <span className="route-rec-sub">
+              {onRouteCount === 0
+                ? '경로 변경이 가장 적은 추천 경유 충전소 (누르면 경유지 추가)'
+                : '누르면 경유지에 추가하고 경로를 다시 탐색합니다'}
+            </span>
+          </div>
+
+          {recLoading ? (
+            <div className="route-rec-loading">
+              <Loader2 size={14} className="spin-icon" />
+              <span>최소 우회 경유 충전소 계산 중...</span>
+            </div>
+          ) : recommendations.length === 0 ? (
+            <div className="route-rec-empty">
+              현재 필터 조건에 맞는 추천 경유 충전소가 없습니다.
+            </div>
+          ) : (
+            <div className="route-rec-list">
+              {recommendations.map((rec, idx) => {
+                const { station } = rec;
+                const isTesla = isTeslaStation(station);
+                const hasActualDelta =
+                  rec.extraDistanceM != null && rec.extraDurationMs != null;
+                const deltaLabel = hasActualDelta
+                  ? `${formatDeltaDistanceM(rec.extraDistanceM!)} · ${formatDeltaDurationMs(rec.extraDurationMs!)}`
+                  : station.routeOffsetKm != null
+                    ? `경로에서 ${formatDistance(station.routeOffsetKm)}`
+                    : '';
+
+                return (
+                  <button
+                    key={station.statId}
+                    type="button"
+                    className="route-rec-card"
+                    onClick={() => onAcceptRecommendation(rec)}
+                  >
+                    <div className="route-rec-card-top">
+                      <span className="route-rec-rank">추천 {idx + 1}</span>
+                      <span className="route-rec-name">
+                        {isTesla ? (
+                          <span className="operator-tag tesla">
+                            <TeslaEmblem size={9} />
+                            <span>테슬라</span>
+                          </span>
+                        ) : (
+                          <span className="operator-tag">{getOperatorShortName(station)}</span>
+                        )}
+                        {station.statNm}
+                      </span>
+                    </div>
+                    <div className="route-rec-card-bottom">
+                      {deltaLabel && <span className="route-rec-delta">{deltaLabel}</span>}
+                      <span className="route-rec-status">
+                        {station.hasLiveStatus === false
+                          ? `총 ${station.totalCount}기`
+                          : `대기 ${station.availableCount}/${station.totalCount}`}
+                      </span>
+                      <span className="route-rec-add">
+                        <Plus size={11} /> 경유 추가
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
     </section>

@@ -9,6 +9,7 @@ import type {
   NaverPolylineInstance,
   NacsStationWithDistance,
   RoutePoint,
+  RouteRecommendation,
 } from '../types';
 import { isTeslaStation } from '../utils/geo';
 
@@ -24,8 +25,10 @@ interface NaverMapProps {
   routeStart?: RoutePoint | null;
   routeGoal?: RoutePoint | null;
   routeWaypoints?: RoutePoint[];
+  recommendedStations?: RouteRecommendation[];
   pickTarget?: MapPickTarget;
   onMapPick?: (coords: Coordinates) => void;
+  onAcceptRecommendation?: (rec: RouteRecommendation) => void;
 }
 
 type SdkStatus = 'missing_key' | 'loading' | 'ready' | 'auth_error' | 'load_error';
@@ -282,8 +285,10 @@ export function NaverMap({
   routeStart = null,
   routeGoal = null,
   routeWaypoints = [],
+  recommendedStations = [],
   pickTarget = null,
   onMapPick,
+  onAcceptRecommendation,
 }: NaverMapProps) {
   const clientId = (import.meta.env.VITE_NAVER_MAP_CLIENT_ID ?? '').trim();
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -292,6 +297,7 @@ export function NaverMap({
   const userMarkerRef = useRef<NaverMarkerInstance | null>(null);
   const routePolylinesRef = useRef<NaverPolylineInstance[]>([]);
   const routeMarkersRef = useRef<NaverMarkerInstance[]>([]);
+  const recMarkersRef = useRef<NaverMarkerInstance[]>([]);
   const lastFittedRouteRef = useRef<ActiveRoute | null>(null);
   const onSelectRef = useRef(onSelectStation);
   onSelectRef.current = onSelectStation;
@@ -301,6 +307,8 @@ export function NaverMap({
   pickTargetRef.current = pickTarget;
   const onMapPickRef = useRef(onMapPick);
   onMapPickRef.current = onMapPick;
+  const onAcceptRecommendationRef = useRef(onAcceptRecommendation);
+  onAcceptRecommendationRef.current = onAcceptRecommendation;
   const lastMarkerClickAtRef = useRef<number>(0);
 
   const [sdkStatus, setSdkStatus] = useState<SdkStatus>(
@@ -657,6 +665,47 @@ export function NaverMap({
       routeMarkersRef.current = [];
     };
   }, [sdkStatus, routeStart, routeGoal, routeWaypoints]);
+
+  useEffect(() => {
+    if (sdkStatus !== 'ready' || !mapRef.current || !window.naver?.maps) return;
+    const { maps } = window.naver;
+    const map = mapRef.current;
+
+    for (const marker of recMarkersRef.current) {
+      maps.Event.clearInstanceListeners(marker);
+      marker.setMap(null);
+    }
+    recMarkersRef.current = [];
+
+    if (!recommendedStations.length) return;
+
+    const nextMarkers = recommendedStations.map((rec, idx) => {
+      const marker = new maps.Marker({
+        position: new maps.LatLng(rec.station.lat, rec.station.lng),
+        map,
+        title: `추천 ${idx + 1}: ${rec.station.statNm}`,
+        zIndex: 180,
+        icon: {
+          content: createRoutePinHtml(`추천${idx + 1}`, '#ea580c'),
+          anchor: new maps.Point(28, 30),
+        },
+      });
+      maps.Event.addListener(marker, 'click', () => {
+        lastMarkerClickAtRef.current = Date.now();
+        onAcceptRecommendationRef.current?.(rec);
+      });
+      return marker;
+    });
+
+    recMarkersRef.current = nextMarkers;
+    return () => {
+      for (const marker of recMarkersRef.current) {
+        maps.Event.clearInstanceListeners(marker);
+        marker.setMap(null);
+      }
+      recMarkersRef.current = [];
+    };
+  }, [sdkStatus, recommendedStations]);
 
   const currentOrigin =
     typeof window !== 'undefined' ? window.location.origin : 'https://<username>.github.io';

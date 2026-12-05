@@ -45,6 +45,16 @@ export interface NacsStationWithDistance extends NacsStation {
   distanceKm: number | null;
   routeOffsetKm?: number | null;
   routeProgressKm?: number | null;
+  isOnRoute?: boolean;
+  isRouteWaypoint?: boolean;
+}
+
+export interface RouteRecommendation {
+  station: NacsStationWithDistance;
+  estimatedDetourKm: number;
+  extraDistanceM: number | null;
+  extraDurationMs: number | null;
+  previewRoute: ActiveRoute | null;
 }
 
 export type RouteOption = 'traoptimal' | 'trafast' | 'traavoidtoll';
