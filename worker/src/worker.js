@@ -4,6 +4,7 @@ const STATUS_ENDPOINT = 'https://apis.data.go.kr/B552584/EvCharger/getChargerSta
 const NCP_DIRECTIONS_ENDPOINT = 'https://maps.apigw.ntruss.com/map-direction/v1/driving';
 const NCP_GEOCODE_ENDPOINT = 'https://maps.apigw.ntruss.com/map-geocode/v2/geocode';
 const NCP_REVERSE_GEOCODE_ENDPOINT = 'https://maps.apigw.ntruss.com/map-reversegeocode/v2/gc';
+const NAVER_LOCAL_SEARCH_ENDPOINT = 'https://naverapihub.apigw.ntruss.com/search/v1/local';
 
 const KV_SNAPSHOT_KEY = 'status_snapshot';
 const KV_MASTER_INDEX_KEY = 'master_index';
@@ -170,6 +171,29 @@ function getNcpHeaders(env) {
     'x-ncp-apigw-api-key': secret,
     Accept: 'application/json',
   };
+}
+
+function getNaverSearchHeaders(env) {
+  const id = (env.NAVER_SEARCH_CLIENT_ID ?? '').trim();
+  const secret = (env.NAVER_SEARCH_CLIENT_SECRET ?? '').trim();
+  if (!id || !secret) return null;
+  return {
+    'X-NCP-APIGW-API-KEY-ID': id,
+    'X-NCP-APIGW-API-KEY': secret,
+    Accept: 'application/json',
+  };
+}
+
+function stripHtmlEntities(raw) {
+  return normalizeText(raw)
+    .replace(/<[^>]*>/g, '')
+    .replaceAll('&amp;', '&')
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
+    .replaceAll('&quot;', '"')
+    .replaceAll('&#39;', "'")
+    .replaceAll('&apos;', "'")
+    .trim();
 }
 
 function isValidKoreaCoord(lat, lng) {
@@ -581,6 +605,7 @@ export default {
       const url = new URL(request.url);
       const apiKey = (env.DATA_GO_KR_API_KEY ?? '').trim();
       const ncpHeaders = getNcpHeaders(env);
+      const naverSearchHeaders = getNaverSearchHeaders(env);
 
       if (url.pathname === '/' || url.pathname === '/health') {
         const snapshot = env.STATUS_KV
@@ -591,6 +616,7 @@ export default {
             ok: true,
             configured: Boolean(apiKey),
             ncpConfigured: Boolean(ncpHeaders),
+            naverSearchConfigured: Boolean(naverSearchHeaders),
             updatedAt: snapshot?.updatedAt ?? null,
             stationCount: snapshot?.stationCount ?? 0,
           },
@@ -736,6 +762,165 @@ export default {
                   bbox: Array.isArray(rawSummary.bbox) ? rawSummary.bbox : undefined,
                 },
                 path,
+              },
+            };
+          },
+        );
+      }
+
+      if (url.pathname === '/place-search') {
+        if (!naverSearchHeaders && !ncpHeaders) {
+          return jsonResponse(
+            { ok: false, error: 'Search credentials not configured' },
+            503,
+            request,
+            env,
+            { 'Cache-Control': 'no-store' },
+          );
+        }
+
+        const query = normalizeText(url.searchParams.get('query'));
+        if (!query || query.length > 100) {
+          return jsonResponse({ ok: false, error: 'Invalid query' }, 400, request, env);
+        }
+
+        return fetchJsonFromCacheOrOrigin(
+          `https://cache.ct-nacs-status.local/v3/place-search?query=${encodeURIComponent(query)}`,
+          GEOCODE_CACHE_TTL_SECONDS,
+          request,
+          env,
+          ctx,
+          async () => {
+            const placeTask = naverSearchHeaders
+              ? fetchNcpJson(
+                  `${NAVER_LOCAL_SEARCH_ENDPOINT}?query=${encodeURIComponent(query)}&display=5&start=1&sort=random&format=json`,
+                  naverSearchHeaders,
+                )
+              : Promise.resolve(null);
+            const geoTask = ncpHeaders
+              ? fetchNcpJson(`${NCP_GEOCODE_ENDPOINT}?query=${encodeURIComponent(query)}`, ncpHeaders)
+              : Promise.resolve(null);
+
+            const [placeSettled, geoSettled] = await Promise.allSettled([placeTask, geoTask]);
+
+            const placeResults = [];
+            const geoResults = [];
+            let placeFailed = null;
+            let geoFailed = null;
+
+            if (placeSettled.status === 'fulfilled' && placeSettled.value) {
+              const { res, text, data } = placeSettled.value;
+              if (res.ok) {
+                for (const item of data?.items ?? []) {
+                  const lng = Number(item.mapx) / 1e7;
+                  const lat = Number(item.mapy) / 1e7;
+                  if (!isValidKoreaCoord(lat, lng)) continue;
+                  const label = stripHtmlEntities(item.title);
+                  if (!label) continue;
+                  placeResults.push({
+                    kind: 'place',
+                    label,
+                    roadAddress: normalizeText(item.roadAddress),
+                    jibunAddress: normalizeText(item.address),
+                    category: normalizeText(item.category),
+                    lat: Number(lat.toFixed(6)),
+                    lng: Number(lng.toFixed(6)),
+                  });
+                }
+              } else {
+                placeFailed = {
+                  status: res.status,
+                  error: data?.errorMessage || data?.message || `Local Search HTTP ${res.status}`,
+                  detail: text.slice(0, 200),
+                };
+              }
+            } else if (placeSettled.status === 'rejected') {
+              placeFailed = { status: 502, error: placeSettled.reason?.message || 'Local search error' };
+            }
+
+            if (geoSettled.status === 'fulfilled' && geoSettled.value) {
+              const { res, text, data } = geoSettled.value;
+              if (res.ok) {
+                for (const item of (Array.isArray(data?.addresses) ? data.addresses : []).slice(0, 5)) {
+                  const lng = Number(item.x);
+                  const lat = Number(item.y);
+                  if (!isValidKoreaCoord(lat, lng)) continue;
+                  const roadAddress = normalizeText(item.roadAddress);
+                  const jibunAddress = normalizeText(item.jibunAddress);
+                  const label = roadAddress || jibunAddress;
+                  if (!label) continue;
+                  geoResults.push({
+                    kind: 'address',
+                    label,
+                    roadAddress,
+                    jibunAddress,
+                    lat: Number(lat.toFixed(6)),
+                    lng: Number(lng.toFixed(6)),
+                  });
+                }
+              } else {
+                geoFailed = {
+                  status: res.status,
+                  error: data?.error?.message || data?.message || `Geocoding HTTP ${res.status}`,
+                  detail: text.slice(0, 200),
+                };
+              }
+            } else if (geoSettled.status === 'rejected') {
+              geoFailed = { status: 502, error: geoSettled.reason?.message || 'Geocoding error' };
+            }
+
+            const bothConfigured = Boolean(naverSearchHeaders && ncpHeaders);
+            const allFailed =
+              (bothConfigured && placeFailed && geoFailed) ||
+              (!naverSearchHeaders && geoFailed) ||
+              (!ncpHeaders && placeFailed);
+
+            if (allFailed) {
+              const primaryErr = placeFailed || geoFailed;
+              return {
+                ok: false,
+                status:
+                  primaryErr.status === 401 || primaryErr.status === 403 ? primaryErr.status : 502,
+                payload: {
+                  ok: false,
+                  upstreamStatus: primaryErr.status,
+                  error: primaryErr.error,
+                  detail: primaryErr.detail || '',
+                },
+              };
+            }
+
+            const seen = new Set();
+            const merged = [];
+            for (const item of [...placeResults, ...geoResults]) {
+              const dedupKey = `${item.lat.toFixed(4)},${item.lng.toFixed(4)}:${item.label}`;
+              if (seen.has(dedupKey)) continue;
+              seen.add(dedupKey);
+              merged.push(item);
+              if (merged.length >= 8) break;
+            }
+
+            if (merged.length === 0 && (placeFailed || geoFailed)) {
+              const primaryErr = placeFailed || geoFailed;
+              return {
+                ok: false,
+                status:
+                  primaryErr.status === 401 || primaryErr.status === 403 ? primaryErr.status : 502,
+                payload: {
+                  ok: false,
+                  upstreamStatus: primaryErr.status,
+                  error: primaryErr.error,
+                  detail: primaryErr.detail || '',
+                },
+              };
+            }
+
+            return {
+              ok: true,
+              payload: {
+                ok: true,
+                results: merged,
+                ...(placeFailed ? { placeWarning: placeFailed.error } : {}),
               },
             };
           },

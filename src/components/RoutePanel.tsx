@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpDown,
   ChevronDown,
@@ -70,7 +70,7 @@ interface RoutePanelProps {
 
 interface SearchCandidate {
   id: string;
-  kind: 'address' | 'station';
+  kind: 'place' | 'address' | 'station';
   label: string;
   sublabel?: string;
   lat: number;
@@ -117,6 +117,8 @@ function PointField({
   const [remoteResults, setRemoteResults] = useState<SearchCandidate[]>([]);
   const [searchNotice, setSearchNotice] = useState<string | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const reqSeqRef = useRef(0);
 
   useEffect(() => {
     setText(point?.label ?? '');
@@ -131,7 +133,10 @@ function PointField({
       }
     };
     document.addEventListener('mousedown', handleDocClick);
-    return () => document.removeEventListener('mousedown', handleDocClick);
+    return () => {
+      document.removeEventListener('mousedown', handleDocClick);
+      abortRef.current?.abort();
+    };
   }, []);
 
   const localCandidates = useMemo<SearchCandidate[]>(() => {
@@ -156,63 +161,109 @@ function PointField({
     return matched;
   }, [text, point?.label, stations]);
 
-  const runGeocodeSearch = async () => {
-    const query = text.trim();
-    if (!query) return;
+  const runPlaceSearch = useCallback(
+    async (rawQuery: string, showEmptyNotice: boolean) => {
+      const query = rawQuery.trim();
+      if (!query) return;
 
-    if (!apiBase) {
-      setSearchNotice('주소 검색 서버가 설정되지 않았습니다. 지도 찍기를 이용해 주세요.');
-      return;
-    }
-
-    setFocused(true);
-    setSearching(true);
-    setSearchNotice(null);
-    try {
-      const res = await fetch(`${apiBase}/geocode?query=${encodeURIComponent(query)}`, {
-        signal: AbortSignal.timeout(8000),
-      });
-      const payload = (await res.json()) as {
-        ok?: boolean;
-        error?: string;
-        results?: Array<{
-          label: string;
-          roadAddress?: string;
-          jibunAddress?: string;
-          lat: number;
-          lng: number;
-        }>;
-      };
-      if (!res.ok || !payload.ok) {
-        setRemoteResults([]);
-        setSearchNotice(payload.error || '주소를 검색하지 못했습니다.');
+      if (!apiBase) {
+        if (showEmptyNotice) {
+          setSearchNotice('검색 서버가 설정되지 않았습니다. 지도 찍기를 이용해 주세요.');
+        }
         return;
       }
 
-      const items = (payload.results ?? []).map<SearchCandidate>((item, idx) => ({
-        id: `addr-${idx}-${item.lat}-${item.lng}`,
-        kind: 'address',
-        label: item.label,
-        sublabel:
-          item.jibunAddress && item.jibunAddress !== item.label ? item.jibunAddress : undefined,
-        lat: item.lat,
-        lng: item.lng,
-      }));
-      setRemoteResults(items);
-      if (items.length === 0 && localCandidates.length === 0) {
-        setSearchNotice(
-          '주소를 찾지 못했습니다. 도로명/지번 주소로 검색하거나 지도 찍기를 이용해 주세요.',
-        );
-      }
-    } catch {
-      setRemoteResults([]);
-      setSearchNotice('주소 검색 중 오류가 발생했습니다.');
-    } finally {
-      setSearching(false);
-    }
-  };
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+      const seq = ++reqSeqRef.current;
 
-  const candidates = [...remoteResults, ...localCandidates];
+      setFocused(true);
+      setSearching(true);
+      setSearchNotice(null);
+      try {
+        const res = await fetch(`${apiBase}/place-search?query=${encodeURIComponent(query)}`, {
+          signal: AbortSignal.any
+            ? AbortSignal.any([controller.signal, AbortSignal.timeout(8000)])
+            : controller.signal,
+        });
+        const payload = (await res.json()) as {
+          ok?: boolean;
+          error?: string;
+          results?: Array<{
+            kind?: 'place' | 'address';
+            label: string;
+            roadAddress?: string;
+            jibunAddress?: string;
+            category?: string;
+            lat: number;
+            lng: number;
+          }>;
+        };
+
+        if (reqSeqRef.current !== seq) return;
+
+        if (!res.ok || !payload.ok) {
+          setRemoteResults([]);
+          if (showEmptyNotice) {
+            setSearchNotice(payload.error || '장소·주소를 검색하지 못했습니다.');
+          }
+          return;
+        }
+
+        const items = (payload.results ?? []).map<SearchCandidate>((item, idx) => {
+          const kind = item.kind === 'place' ? 'place' : 'address';
+          const addrText = item.roadAddress || item.jibunAddress || '';
+          const sublabel =
+            kind === 'place'
+              ? [addrText, item.category?.split('>').pop()?.trim()].filter(Boolean).join(' · ')
+              : item.jibunAddress && item.jibunAddress !== item.label
+                ? item.jibunAddress
+                : undefined;
+
+          return {
+            id: `${kind}-${idx}-${item.lat}-${item.lng}`,
+            kind,
+            label: item.label,
+            sublabel: sublabel || undefined,
+            lat: item.lat,
+            lng: item.lng,
+          };
+        });
+        setRemoteResults(items);
+        if (items.length === 0 && localCandidates.length === 0 && showEmptyNotice) {
+          setSearchNotice(
+            '검색 결과가 없습니다. 다른 장소명이나 주소로 검색하거나 지도 찍기를 이용해 주세요.',
+          );
+        }
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        if (reqSeqRef.current !== seq) return;
+        setRemoteResults([]);
+        if (showEmptyNotice) {
+          setSearchNotice('장소·주소 검색 중 오류가 발생했습니다.');
+        }
+      } finally {
+        if (reqSeqRef.current === seq) {
+          setSearching(false);
+        }
+      }
+    },
+    [apiBase, localCandidates.length],
+  );
+
+  useEffect(() => {
+    const trimmed = text.trim();
+    if (!focused || trimmed.length < 2 || trimmed === (point?.label ?? '').trim()) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void runPlaceSearch(trimmed, false);
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [text, focused, point?.label, runPlaceSearch]);
+
+  const candidates = [...localCandidates, ...remoteResults];
   const showDropdown =
     focused && (candidates.length > 0 || searching || Boolean(searchNotice));
 
@@ -234,7 +285,7 @@ function PointField({
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault();
-                void runGeocodeSearch();
+                void runPlaceSearch(text, true);
               }
             }}
             placeholder={placeholder}
@@ -243,10 +294,10 @@ function PointField({
           <button
             type="button"
             className="route-icon-btn"
-            onClick={() => void runGeocodeSearch()}
+            onClick={() => void runPlaceSearch(text, true)}
             disabled={searching || !text.trim()}
-            title="주소 검색"
-            aria-label="주소 검색"
+            title="장소·주소 검색"
+            aria-label="장소·주소 검색"
           >
             {searching ? <Loader2 size={14} className="spin-icon" /> : <Search size={14} />}
           </button>
@@ -277,7 +328,9 @@ function PointField({
 
       {showDropdown && (
         <div className="route-candidates" role="listbox">
-          {searching && <div className="route-candidate-notice">주소 검색 중...</div>}
+          {searching && candidates.length === 0 && (
+            <div className="route-candidate-notice">장소·주소 검색 중...</div>
+          )}
           {!searching && searchNotice && (
             <div className="route-candidate-notice">{searchNotice}</div>
           )}
@@ -300,7 +353,7 @@ function PointField({
               }}
             >
               <span className={`route-cand-tag ${item.kind}`}>
-                {item.kind === 'station' ? '충전소' : '주소'}
+                {item.kind === 'station' ? '충전소' : item.kind === 'place' ? '장소' : '주소'}
               </span>
               <span className="route-cand-text">
                 <strong>{item.label}</strong>
@@ -457,7 +510,7 @@ export function RoutePanel({
             <PointField
               role="start"
               badgeLabel="출발"
-              placeholder="출발 주소, 충전소명 또는 지도 찍기"
+              placeholder="출발 장소명, 주소, 충전소 또는 지도 찍기"
               point={startPoint}
               isPicking={pickTarget === 'start'}
               canUseMyLocation={Boolean(userLocation)}
@@ -494,7 +547,7 @@ export function RoutePanel({
             <PointField
               role="goal"
               badgeLabel="도착"
-              placeholder="도착 주소, 충전소명 또는 지도 찍기"
+              placeholder="도착 장소명, 주소, 충전소 또는 지도 찍기"
               point={goalPoint}
               isPicking={pickTarget === 'goal'}
               canUseMyLocation={false}
