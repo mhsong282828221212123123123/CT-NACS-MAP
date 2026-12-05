@@ -6,19 +6,26 @@ import {
   List,
   Map as MapIcon,
   RefreshCw,
+  Route,
   Search,
   ShieldAlert,
   X,
 } from 'lucide-react';
 import { NaverMap } from './components/NaverMap';
+import { RoutePanel } from './components/RoutePanel';
 import { StationDetail } from './components/StationDetail';
 import { TeslaEmblem } from './components/TeslaEmblem';
 import type {
+  ActiveRoute,
   Coordinates,
   FilterState,
+  MapPickTarget,
   NacsDataset,
   NacsStation,
   NacsStationWithDistance,
+  RouteOption,
+  RoutePoint,
+  RouteSummary,
 } from './types';
 import {
   calcDistanceKm,
@@ -26,6 +33,7 @@ import {
   getOperatorShortName,
   isTeslaStation,
 } from './utils/geo';
+import { buildRouteIndex, measureStationOnRoute } from './utils/route';
 import {
   type AnalyticsConsent,
   disableGoogleAnalytics,
@@ -298,6 +306,19 @@ export function App() {
     onlyPublic: false,
   });
 
+  const [routeModeOpen, setRouteModeOpen] = useState(false);
+  const [routeStart, setRouteStart] = useState<RoutePoint | null>(null);
+  const [routeGoal, setRouteGoal] = useState<RoutePoint | null>(null);
+  const [routeWaypoints, setRouteWaypoints] = useState<RoutePoint[]>([]);
+  const [routeOption, setRouteOption] = useState<RouteOption>('traoptimal');
+  const [corridorKm, setCorridorKm] = useState<number>(3);
+  const [onlyAlongRoute, setOnlyAlongRoute] = useState<boolean>(true);
+  const [activeRoute, setActiveRoute] = useState<ActiveRoute | null>(null);
+  const [routeLoading, setRouteLoading] = useState(false);
+  const [routeError, setRouteError] = useState<string | null>(null);
+  const [pickTarget, setPickTarget] = useState<MapPickTarget>(null);
+  const routeReqSeqRef = useRef<number>(0);
+
   const loadDataset = useCallback(async (silent = false) => {
     if (!silent) {
       setLoadingData(true);
@@ -528,7 +549,12 @@ export function App() {
     }
   }, [installPromptEvent, isIosSafari]);
 
-  const stationsWithDistance = useMemo<NacsStationWithDistance[]>(() => {
+  const routeIndex = useMemo(
+    () => (activeRoute ? buildRouteIndex(activeRoute.path) : null),
+    [activeRoute],
+  );
+
+  const { stationsWithDistance, matchedRouteCount } = useMemo(() => {
     const stations = dataset?.stations ?? [];
     const normalizedQuery = filters.query.trim().toLowerCase();
 
@@ -551,12 +577,49 @@ export function App() {
       return true;
     });
 
-    const mapped = filtered.map((st) => ({
-      ...st,
-      distanceKm: userLocation ? calcDistanceKm(userLocation, { lat: st.lat, lng: st.lng }) : null,
-    }));
+    const maxCheckKm = Math.max(25, corridorKm + 5);
+    let routeMatches = 0;
 
-    mapped.sort((a, b) => {
+    const mapped: NacsStationWithDistance[] = filtered.map((st) => {
+      const distanceKm = userLocation
+        ? calcDistanceKm(userLocation, { lat: st.lat, lng: st.lng })
+        : null;
+
+      if (!routeIndex) {
+        return { ...st, distanceKm };
+      }
+
+      const measured = measureStationOnRoute({ lat: st.lat, lng: st.lng }, routeIndex, maxCheckKm);
+      if (measured && measured.offsetKm <= corridorKm) {
+        routeMatches += 1;
+      }
+      return {
+        ...st,
+        distanceKm,
+        routeOffsetKm: measured ? measured.offsetKm : null,
+        routeProgressKm: measured ? measured.progressKm : null,
+      };
+    });
+
+    const visibleList =
+      activeRoute && onlyAlongRoute
+        ? mapped.filter(
+            (st) =>
+              st.routeOffsetKm !== null &&
+              st.routeOffsetKm !== undefined &&
+              st.routeOffsetKm <= corridorKm,
+          )
+        : mapped;
+
+    visibleList.sort((a, b) => {
+      if (
+        activeRoute &&
+        onlyAlongRoute &&
+        a.routeProgressKm != null &&
+        b.routeProgressKm != null
+      ) {
+        return a.routeProgressKm - b.routeProgressKm;
+      }
       if (a.distanceKm !== null && b.distanceKm !== null) {
         return a.distanceKm - b.distanceKm;
       }
@@ -566,12 +629,28 @@ export function App() {
       return a.statNm.localeCompare(b.statNm, 'ko');
     });
 
-    return mapped;
-  }, [dataset, filters, userLocation]);
+    return {
+      stationsWithDistance: visibleList,
+      matchedRouteCount: routeMatches,
+    };
+  }, [dataset, filters, userLocation, activeRoute, routeIndex, corridorKm, onlyAlongRoute]);
+
+  const mapStations = useMemo(() => {
+    if (!selectedId || !dataset) return stationsWithDistance;
+    if (stationsWithDistance.some((st) => st.statId === selectedId)) {
+      return stationsWithDistance;
+    }
+    const found = dataset.stations.find((st) => st.statId === selectedId);
+    if (!found) return stationsWithDistance;
+    const distanceKm = userLocation
+      ? calcDistanceKm(userLocation, { lat: found.lat, lng: found.lng })
+      : null;
+    return [...stationsWithDistance, { ...found, distanceKm }];
+  }, [stationsWithDistance, selectedId, dataset, userLocation]);
 
   const selectedStation = useMemo(
-    () => stationsWithDistance.find((st) => st.statId === selectedId) ?? null,
-    [stationsWithDistance, selectedId],
+    () => mapStations.find((st) => st.statId === selectedId) ?? null,
+    [mapStations, selectedId],
   );
 
   const refreshSingleStation = useCallback((statId: string) => {
@@ -656,6 +735,270 @@ export function App() {
     setSelectedId(null);
   }, []);
 
+  const requestRoute = useCallback(
+    async (
+      start: RoutePoint | null,
+      goal: RoutePoint | null,
+      waypoints: RoutePoint[],
+      option: RouteOption,
+    ) => {
+      if (!start || !goal || !STATUS_API_BASE) return;
+      const seq = ++routeReqSeqRef.current;
+      setRouteLoading(true);
+      setRouteError(null);
+
+      try {
+        const params = new URLSearchParams({
+          start: `${start.lng.toFixed(6)},${start.lat.toFixed(6)}`,
+          goal: `${goal.lng.toFixed(6)},${goal.lat.toFixed(6)}`,
+          option,
+        });
+        if (waypoints.length > 0) {
+          params.set(
+            'waypoints',
+            waypoints.map((wp) => `${wp.lng.toFixed(6)},${wp.lat.toFixed(6)}`).join('|'),
+          );
+        }
+
+        const res = await fetch(`${STATUS_API_BASE}/route?${params.toString()}`, {
+          signal: AbortSignal.timeout(12000),
+        });
+        const payload = (await res.json()) as {
+          ok?: boolean;
+          error?: string;
+          option?: RouteOption;
+          summary?: RouteSummary;
+          path?: [number, number][];
+        };
+
+        if (routeReqSeqRef.current !== seq) return;
+
+        if (!res.ok || !payload.ok || !payload.summary || !Array.isArray(payload.path)) {
+          setActiveRoute(null);
+          setRouteError(payload.error || '경로를 탐색하지 못했습니다.');
+          return;
+        }
+
+        setActiveRoute({
+          option: payload.option ?? option,
+          start,
+          goal,
+          waypoints,
+          summary: payload.summary,
+          path: payload.path,
+        });
+        setRouteError(null);
+      } catch {
+        if (routeReqSeqRef.current !== seq) return;
+        setActiveRoute(null);
+        setRouteError('경로 탐색 중 네트워크 오류가 발생했습니다.');
+      } finally {
+        if (routeReqSeqRef.current === seq) {
+          setRouteLoading(false);
+        }
+      }
+    },
+    [],
+  );
+
+  const handleToggleRouteMode = useCallback(() => {
+    if (routeModeOpen) {
+      routeReqSeqRef.current += 1;
+      setRouteLoading(false);
+      setRouteModeOpen(false);
+      setPickTarget(null);
+      setActiveRoute(null);
+      setRouteError(null);
+      return;
+    }
+
+    setRouteModeOpen(true);
+    setMobileView('map');
+    if (!routeStart && userLocation) {
+      setRouteStart({
+        lat: userLocation.lat,
+        lng: userLocation.lng,
+        label: '내 현재 위치',
+      });
+    }
+  }, [routeModeOpen, routeStart, userLocation]);
+
+  const handleChangeStart = useCallback(
+    (point: RoutePoint | null) => {
+      setRouteStart(point);
+      if (point && routeGoal) {
+        void requestRoute(point, routeGoal, routeWaypoints, routeOption);
+      } else {
+        setActiveRoute(null);
+      }
+    },
+    [routeGoal, routeWaypoints, routeOption, requestRoute],
+  );
+
+  const handleChangeGoal = useCallback(
+    (point: RoutePoint | null) => {
+      setRouteGoal(point);
+      if (routeStart && point) {
+        void requestRoute(routeStart, point, routeWaypoints, routeOption);
+      } else {
+        setActiveRoute(null);
+      }
+    },
+    [routeStart, routeWaypoints, routeOption, requestRoute],
+  );
+
+  const handleSwapRoutePoints = useCallback(() => {
+    const nextStart = routeGoal;
+    const nextGoal = routeStart;
+    setRouteStart(nextStart);
+    setRouteGoal(nextGoal);
+    if (nextStart && nextGoal) {
+      void requestRoute(nextStart, nextGoal, routeWaypoints, routeOption);
+    } else {
+      setActiveRoute(null);
+    }
+  }, [routeStart, routeGoal, routeWaypoints, routeOption, requestRoute]);
+
+  const handleRemoveWaypoint = useCallback(
+    (index: number) => {
+      const nextWaypoints = routeWaypoints.filter((_, i) => i !== index);
+      setRouteWaypoints(nextWaypoints);
+      if (routeStart && routeGoal) {
+        void requestRoute(routeStart, routeGoal, nextWaypoints, routeOption);
+      }
+    },
+    [routeWaypoints, routeStart, routeGoal, routeOption, requestRoute],
+  );
+
+  const handleChangeRouteOption = useCallback(
+    (nextOption: RouteOption) => {
+      setRouteOption(nextOption);
+      if (routeStart && routeGoal) {
+        void requestRoute(routeStart, routeGoal, routeWaypoints, nextOption);
+      }
+    },
+    [routeStart, routeGoal, routeWaypoints, requestRoute],
+  );
+
+  const handleClearRoute = useCallback(() => {
+    routeReqSeqRef.current += 1;
+    setRouteLoading(false);
+    setRouteError(null);
+    setPickTarget(null);
+    setActiveRoute(null);
+    setRouteGoal(null);
+    setRouteWaypoints([]);
+    setRouteStart(
+      userLocation
+        ? { lat: userLocation.lat, lng: userLocation.lng, label: '내 현재 위치' }
+        : null,
+    );
+  }, [userLocation]);
+
+  const handleMapPick = useCallback(
+    (coords: Coordinates) => {
+      const target = pickTarget;
+      if (!target) return;
+      setPickTarget(null);
+
+      const initialPoint: RoutePoint = {
+        lat: coords.lat,
+        lng: coords.lng,
+        label: '지도 선택 위치',
+      };
+
+      const nextStart = target === 'start' ? initialPoint : routeStart;
+      const nextGoal = target === 'goal' ? initialPoint : routeGoal;
+      if (target === 'start') setRouteStart(initialPoint);
+      if (target === 'goal') setRouteGoal(initialPoint);
+
+      if (nextStart && nextGoal) {
+        void requestRoute(nextStart, nextGoal, routeWaypoints, routeOption);
+      }
+
+      if (STATUS_API_BASE) {
+        fetch(
+          `${STATUS_API_BASE}/reverse-geocode?lat=${coords.lat.toFixed(6)}&lng=${coords.lng.toFixed(6)}`,
+          { signal: AbortSignal.timeout(8000) },
+        )
+          .then(async (r) =>
+            r.ok ? ((await r.json()) as { ok?: boolean; label?: string }) : null,
+          )
+          .then((payload) => {
+            const label = payload?.ok ? payload.label?.trim() : '';
+            if (!label) return;
+            if (target === 'start') {
+              setRouteStart((prev) =>
+                prev && prev.lat === coords.lat && prev.lng === coords.lng
+                  ? { ...prev, label }
+                  : prev,
+              );
+            } else {
+              setRouteGoal((prev) =>
+                prev && prev.lat === coords.lat && prev.lng === coords.lng
+                  ? { ...prev, label }
+                  : prev,
+              );
+            }
+          })
+          .catch(() => {
+            // Keep fallback label if reverse geocode fails.
+          });
+      }
+    },
+    [pickTarget, routeStart, routeGoal, routeWaypoints, routeOption, requestRoute],
+  );
+
+  const handleToggleStationWaypoint = useCallback(
+    (station: NacsStationWithDistance) => {
+      const existingIdx = routeWaypoints.findIndex((wp) => wp.statId === station.statId);
+      let nextWaypoints: RoutePoint[];
+      if (existingIdx >= 0) {
+        nextWaypoints = routeWaypoints.filter((_, i) => i !== existingIdx);
+      } else {
+        if (routeWaypoints.length >= 5) return;
+        nextWaypoints = [
+          ...routeWaypoints,
+          {
+            lat: station.lat,
+            lng: station.lng,
+            label: station.statNm,
+            statId: station.statId,
+          },
+        ];
+      }
+      setRouteWaypoints(nextWaypoints);
+      if (routeStart && routeGoal) {
+        void requestRoute(routeStart, routeGoal, nextWaypoints, routeOption);
+      }
+    },
+    [routeWaypoints, routeStart, routeGoal, routeOption, requestRoute],
+  );
+
+  const handleSetStationAsGoal = useCallback(
+    (station: NacsStationWithDistance) => {
+      const nextGoal: RoutePoint = {
+        lat: station.lat,
+        lng: station.lng,
+        label: station.statNm,
+        statId: station.statId,
+      };
+      setRouteGoal(nextGoal);
+      setRouteModeOpen(true);
+      setPickTarget(null);
+      const effectiveStart =
+        routeStart ??
+        (userLocation ? { lat: userLocation.lat, lng: userLocation.lng, label: '내 현재 위치' } : null);
+      if (!routeStart && effectiveStart) {
+        setRouteStart(effectiveStart);
+      }
+      if (effectiveStart) {
+        void requestRoute(effectiveStart, nextGoal, routeWaypoints, routeOption);
+      }
+    },
+    [routeStart, userLocation, routeWaypoints, routeOption, requestRoute],
+  );
+
   useEffect(() => {
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     const leaveDelay = reduced ? 350 : 850;
@@ -739,6 +1082,15 @@ export function App() {
             >
               <Crosshair size={16} />
               <span>{gpsStatus === 'locating' ? '위치 확인중' : '내 위치'}</span>
+            </button>
+            <button
+              type="button"
+              className={`route-toggle-btn ${routeModeOpen ? 'active' : ''}`}
+              onClick={handleToggleRouteMode}
+              title="네이버 길찾기 경로 주변 충전소"
+            >
+              <Route size={15} />
+              <span>경로</span>
             </button>
             <button
               type="button"
@@ -924,7 +1276,16 @@ export function App() {
                         )}
                         {station.statNm}
                       </span>
-                      {dist && <span className="station-card-dist">{dist}</span>}
+                      {station.routeProgressKm != null ? (
+                        <span className="station-card-route-meta">
+                          <span>출발 후 {formatDistance(station.routeProgressKm)}</span>
+                          {station.routeOffsetKm != null && (
+                            <small>경로 {formatDistance(station.routeOffsetKm)}</small>
+                          )}
+                        </span>
+                      ) : (
+                        dist && <span className="station-card-dist">{dist}</span>
+                      )}
                     </div>
                     <div className="station-card-addr">{station.addr}</div>
                     <div className="station-card-bottom">
@@ -953,14 +1314,67 @@ export function App() {
 
         <section className={`map-stage ${mobileView === 'map' ? 'mobile-visible' : ''}`}>
           <NaverMap
-            stations={stationsWithDistance}
+            stations={mapStations}
             selectedStation={selectedStation}
             userLocation={userLocation}
             centerTarget={centerTarget}
             isVisible={mobileView === 'map'}
             onSelectStation={handleSelectStation}
             onMapClick={handleCloseStation}
+            activeRoute={activeRoute}
+            routeStart={routeModeOpen ? routeStart : null}
+            routeGoal={routeModeOpen ? routeGoal : null}
+            routeWaypoints={routeModeOpen ? routeWaypoints : []}
+            pickTarget={routeModeOpen ? pickTarget : null}
+            onMapPick={handleMapPick}
           />
+
+          {routeModeOpen && (
+            <RoutePanel
+              startPoint={routeStart}
+              goalPoint={routeGoal}
+              waypoints={routeWaypoints}
+              routeOption={routeOption}
+              corridorKm={corridorKm}
+              onlyAlongRoute={onlyAlongRoute}
+              activeRoute={activeRoute}
+              routeLoading={routeLoading}
+              routeError={routeError}
+              matchedCount={matchedRouteCount}
+              pickTarget={pickTarget}
+              userLocation={userLocation}
+              stations={dataset?.stations ?? []}
+              apiBase={STATUS_API_BASE}
+              onChangeStart={handleChangeStart}
+              onChangeGoal={handleChangeGoal}
+              onSwapPoints={handleSwapRoutePoints}
+              onRemoveWaypoint={handleRemoveWaypoint}
+              onSetPickTarget={setPickTarget}
+              onChangeOption={handleChangeRouteOption}
+              onChangeCorridor={setCorridorKm}
+              onToggleOnlyAlongRoute={() => setOnlyAlongRoute((prev) => !prev)}
+              onSearchRoute={() => {
+                if (routeStart && routeGoal) {
+                  void requestRoute(routeStart, routeGoal, routeWaypoints, routeOption);
+                }
+              }}
+              onClearRoute={handleClearRoute}
+              onClose={handleToggleRouteMode}
+            />
+          )}
+
+          {routeModeOpen && pickTarget && (
+            <div className="route-pick-banner" role="status">
+              <span>
+                지도에서{' '}
+                <strong>{pickTarget === 'start' ? '출발지' : '도착지'}</strong> 위치를
+                클릭(탭)하세요
+              </span>
+              <button type="button" onClick={() => setPickTarget(null)}>
+                취소
+              </button>
+            </div>
+          )}
 
           {selectedStation && (
             <StationDetail
@@ -969,6 +1383,11 @@ export function App() {
               liveChecking={stationLiveChecking}
               liveCheckedAt={stationLiveCheckedAt[selectedStation.statId]}
               onClose={handleCloseStation}
+              routeModeOpen={routeModeOpen}
+              isWaypoint={routeWaypoints.some((wp) => wp.statId === selectedStation.statId)}
+              canAddWaypoint={routeWaypoints.length < 5}
+              onToggleWaypoint={handleToggleStationWaypoint}
+              onSetAsGoal={handleSetStationAsGoal}
             />
           )}
         </section>

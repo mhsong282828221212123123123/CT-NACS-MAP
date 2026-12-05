@@ -43,7 +43,36 @@ export interface NacsStation {
 
 export interface NacsStationWithDistance extends NacsStation {
   distanceKm: number | null;
+  routeOffsetKm?: number | null;
+  routeProgressKm?: number | null;
 }
+
+export type RouteOption = 'traoptimal' | 'trafast' | 'traavoidtoll';
+
+export interface RoutePoint {
+  lat: number;
+  lng: number;
+  label: string;
+  statId?: string;
+}
+
+export interface RouteSummary {
+  distance: number;
+  duration: number;
+  tollFare: number;
+  bbox?: [[number, number], [number, number]];
+}
+
+export interface ActiveRoute {
+  option: RouteOption;
+  start: RoutePoint;
+  goal: RoutePoint;
+  waypoints: RoutePoint[];
+  path: [number, number][];
+  summary: RouteSummary;
+}
+
+export type MapPickTarget = 'start' | 'goal' | null;
 
 export interface NacsDataset {
   updatedAt: string;
@@ -77,6 +106,9 @@ declare global {
     naver?: {
       maps: {
         LatLng: new (lat: number, lng: number) => unknown;
+        LatLngBounds: new (sw: unknown, ne: unknown) => {
+          extend: (latLng: unknown) => void;
+        };
         Point: new (x: number, y: number) => unknown;
         Map: new (
           el: HTMLElement,
@@ -101,8 +133,22 @@ declare global {
             anchor?: unknown;
           };
         }) => NaverMarkerInstance;
+        Polyline: new (options: {
+          map: NaverMapInstance;
+          path: unknown[];
+          strokeColor?: string;
+          strokeWeight?: number;
+          strokeOpacity?: number;
+          strokeLineCap?: string;
+          strokeLineJoin?: string;
+          zIndex?: number;
+        }) => NaverPolylineInstance;
         Event: {
-          addListener: (target: unknown, eventName: string, handler: () => void) => void;
+          addListener: (
+            target: unknown,
+            eventName: string,
+            handler: (event?: { coord?: { lat: () => number; lng: () => number } }) => void,
+          ) => void;
           clearInstanceListeners: (target: unknown) => void;
           trigger?: (target: unknown, eventName: string) => void;
         };
@@ -118,6 +164,10 @@ declare global {
 export interface NaverMapInstance {
   panTo: (latLng: unknown, options?: { duration?: number }) => void;
   morph?: (latLng: unknown, zoom?: number, options?: { duration?: number }) => void;
+  fitBounds?: (
+    bounds: unknown,
+    margin?: { top?: number; right?: number; bottom?: number; left?: number },
+  ) => void;
   setCenter: (latLng: unknown) => void;
   setZoom: (zoom: number, effect?: boolean) => void;
   getZoom?: () => number;
@@ -126,5 +176,9 @@ export interface NaverMapInstance {
 }
 
 export interface NaverMarkerInstance {
+  setMap: (map: NaverMapInstance | null) => void;
+}
+
+export interface NaverPolylineInstance {
   setMap: (map: NaverMapInstance | null) => void;
 }

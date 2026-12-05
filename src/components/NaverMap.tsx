@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, ExternalLink, MapPin } from 'lucide-react';
 import type {
+  ActiveRoute,
   Coordinates,
+  MapPickTarget,
   NaverMapInstance,
   NaverMarkerInstance,
+  NaverPolylineInstance,
   NacsStationWithDistance,
+  RoutePoint,
 } from '../types';
 import { isTeslaStation } from '../utils/geo';
 
@@ -16,6 +20,12 @@ interface NaverMapProps {
   isVisible?: boolean;
   onSelectStation: (station: NacsStationWithDistance) => void;
   onMapClick?: () => void;
+  activeRoute?: ActiveRoute | null;
+  routeStart?: RoutePoint | null;
+  routeGoal?: RoutePoint | null;
+  routeWaypoints?: RoutePoint[];
+  pickTarget?: MapPickTarget;
+  onMapPick?: (coords: Coordinates) => void;
 }
 
 type SdkStatus = 'missing_key' | 'loading' | 'ready' | 'auth_error' | 'load_error';
@@ -227,6 +237,39 @@ function createStationMarkerHtml(
   `;
 }
 
+function createRoutePinHtml(label: string, bg: string): string {
+  return `
+    <div style="
+      display:inline-flex;
+      flex-direction:column;
+      align-items:center;
+      pointer-events:auto;
+    ">
+      <div style="
+        padding:4px 9px;
+        border-radius:9999px;
+        background:${bg};
+        color:#ffffff;
+        border:2px solid #ffffff;
+        box-shadow:0 4px 12px rgba(15,23,42,0.35);
+        font-family:-apple-system,BlinkMacSystemFont,'Pretendard','Noto Sans KR',sans-serif;
+        font-size:12px;
+        font-weight:800;
+        line-height:1.1;
+        white-space:nowrap;
+      ">${escapeHtml(label)}</div>
+      <div style="
+        width:0;
+        height:0;
+        border-left:5px solid transparent;
+        border-right:5px solid transparent;
+        border-top:6px solid ${bg};
+        margin-top:-1px;
+      "></div>
+    </div>
+  `;
+}
+
 export function NaverMap({
   stations,
   selectedStation,
@@ -235,16 +278,29 @@ export function NaverMap({
   isVisible = true,
   onSelectStation,
   onMapClick,
+  activeRoute = null,
+  routeStart = null,
+  routeGoal = null,
+  routeWaypoints = [],
+  pickTarget = null,
+  onMapPick,
 }: NaverMapProps) {
   const clientId = (import.meta.env.VITE_NAVER_MAP_CLIENT_ID ?? '').trim();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<NaverMapInstance | null>(null);
   const stationMarkersRef = useRef<NaverMarkerInstance[]>([]);
   const userMarkerRef = useRef<NaverMarkerInstance | null>(null);
+  const routePolylinesRef = useRef<NaverPolylineInstance[]>([]);
+  const routeMarkersRef = useRef<NaverMarkerInstance[]>([]);
+  const lastFittedRouteRef = useRef<ActiveRoute | null>(null);
   const onSelectRef = useRef(onSelectStation);
   onSelectRef.current = onSelectStation;
   const onMapClickRef = useRef(onMapClick);
   onMapClickRef.current = onMapClick;
+  const pickTargetRef = useRef<MapPickTarget>(pickTarget);
+  pickTargetRef.current = pickTarget;
+  const onMapPickRef = useRef(onMapPick);
+  onMapPickRef.current = onMapPick;
   const lastMarkerClickAtRef = useRef<number>(0);
 
   const [sdkStatus, setSdkStatus] = useState<SdkStatus>(
@@ -332,8 +388,15 @@ export function NaverMap({
     syncZoom();
     maps.Event.addListener(map, 'zoom_changed', syncZoom);
     maps.Event.addListener(map, 'idle', syncZoom);
-    maps.Event.addListener(map, 'click', () => {
+    maps.Event.addListener(map, 'click', (e) => {
       if (Date.now() - lastMarkerClickAtRef.current < 250) return;
+      if (pickTargetRef.current && e?.coord) {
+        onMapPickRef.current?.({
+          lat: e.coord.lat(),
+          lng: e.coord.lng(),
+        });
+        return;
+      }
       onMapClickRef.current?.();
     });
   }, [sdkStatus, centerTarget]);
@@ -460,6 +523,141 @@ export function NaverMap({
     stationMarkersRef.current = nextMarkers;
   }, [sdkStatus, stations, selectedStation, mapZoom, isCompactViewport]);
 
+  useEffect(() => {
+    if (sdkStatus !== 'ready' || !mapRef.current || !window.naver?.maps) return;
+    const { maps } = window.naver;
+    const map = mapRef.current;
+
+    for (const line of routePolylinesRef.current) {
+      line.setMap(null);
+    }
+    routePolylinesRef.current = [];
+
+    if (!activeRoute || activeRoute.path.length < 2) {
+      lastFittedRouteRef.current = null;
+      return;
+    }
+
+    const latLngPath = activeRoute.path.map(([lng, lat]) => new maps.LatLng(lat, lng));
+    const outline = new maps.Polyline({
+      map,
+      path: latLngPath,
+      strokeColor: '#ffffff',
+      strokeWeight: 9,
+      strokeOpacity: 0.9,
+      strokeLineCap: 'round',
+      strokeLineJoin: 'round',
+      zIndex: 40,
+    });
+    const innerLine = new maps.Polyline({
+      map,
+      path: latLngPath,
+      strokeColor: '#2563eb',
+      strokeWeight: 5.5,
+      strokeOpacity: 0.95,
+      strokeLineCap: 'round',
+      strokeLineJoin: 'round',
+      zIndex: 41,
+    });
+    routePolylinesRef.current = [outline, innerLine];
+
+    if (lastFittedRouteRef.current !== activeRoute && typeof map.fitBounds === 'function') {
+      lastFittedRouteRef.current = activeRoute;
+      if (typeof maps.LatLngBounds === 'function') {
+        let minLat = Infinity;
+        let maxLat = -Infinity;
+        let minLng = Infinity;
+        let maxLng = -Infinity;
+        for (const [lng, lat] of activeRoute.path) {
+          if (lat < minLat) minLat = lat;
+          if (lat > maxLat) maxLat = lat;
+          if (lng < minLng) minLng = lng;
+          if (lng > maxLng) maxLng = lng;
+        }
+        if (Number.isFinite(minLat) && Number.isFinite(maxLat)) {
+          const bounds = new maps.LatLngBounds(
+            new maps.LatLng(minLat, minLng),
+            new maps.LatLng(maxLat, maxLng),
+          );
+          map.fitBounds(bounds, { top: 90, right: 40, bottom: 70, left: 40 });
+        }
+      }
+    }
+
+    return () => {
+      for (const line of routePolylinesRef.current) {
+        line.setMap(null);
+      }
+      routePolylinesRef.current = [];
+    };
+  }, [sdkStatus, activeRoute]);
+
+  useEffect(() => {
+    if (sdkStatus !== 'ready' || !mapRef.current || !window.naver?.maps) return;
+    const { maps } = window.naver;
+    const map = mapRef.current;
+
+    for (const marker of routeMarkersRef.current) {
+      marker.setMap(null);
+    }
+    routeMarkersRef.current = [];
+
+    const nextMarkers: NaverMarkerInstance[] = [];
+
+    if (routeStart) {
+      nextMarkers.push(
+        new maps.Marker({
+          position: new maps.LatLng(routeStart.lat, routeStart.lng),
+          map,
+          title: `출발: ${routeStart.label}`,
+          zIndex: 185,
+          icon: {
+            content: createRoutePinHtml('출발', '#16a34a'),
+            anchor: new maps.Point(24, 30),
+          },
+        }),
+      );
+    }
+
+    routeWaypoints.forEach((wp, idx) => {
+      nextMarkers.push(
+        new maps.Marker({
+          position: new maps.LatLng(wp.lat, wp.lng),
+          map,
+          title: `경유${idx + 1}: ${wp.label}`,
+          zIndex: 182,
+          icon: {
+            content: createRoutePinHtml(`경유${idx + 1}`, '#4f46e5'),
+            anchor: new maps.Point(28, 30),
+          },
+        }),
+      );
+    });
+
+    if (routeGoal) {
+      nextMarkers.push(
+        new maps.Marker({
+          position: new maps.LatLng(routeGoal.lat, routeGoal.lng),
+          map,
+          title: `도착: ${routeGoal.label}`,
+          zIndex: 190,
+          icon: {
+            content: createRoutePinHtml('도착', '#dc2626'),
+            anchor: new maps.Point(24, 30),
+          },
+        }),
+      );
+    }
+
+    routeMarkersRef.current = nextMarkers;
+    return () => {
+      for (const marker of routeMarkersRef.current) {
+        marker.setMap(null);
+      }
+      routeMarkersRef.current = [];
+    };
+  }, [sdkStatus, routeStart, routeGoal, routeWaypoints]);
+
   const currentOrigin =
     typeof window !== 'undefined' ? window.location.origin : 'https://<username>.github.io';
 
@@ -510,7 +708,7 @@ export function NaverMap({
 
   return (
     <div className="map-wrapper">
-      <div ref={containerRef} className="map-canvas" />
+      <div ref={containerRef} className={`map-canvas ${pickTarget ? 'pick-mode' : ''}`} />
       {sdkStatus === 'loading' && (
         <div className="map-loading-overlay">네이버 지도를 불러오는 중...</div>
       )}

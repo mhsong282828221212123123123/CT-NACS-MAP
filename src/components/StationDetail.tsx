@@ -33,6 +33,11 @@ interface StationDetailProps {
   liveChecking?: boolean;
   liveCheckedAt?: string;
   onClose: () => void;
+  routeModeOpen?: boolean;
+  isWaypoint?: boolean;
+  canAddWaypoint?: boolean;
+  onToggleWaypoint?: (station: NacsStationWithDistance) => void;
+  onSetAsGoal?: (station: NacsStationWithDistance) => void;
 }
 
 function parseKstYmdhms(raw: string): number {
@@ -47,6 +52,11 @@ export function StationDetail({
   liveChecking = false,
   liveCheckedAt,
   onClose,
+  routeModeOpen = false,
+  isWaypoint = false,
+  canAddWaypoint = true,
+  onToggleWaypoint,
+  onSetAsGoal,
 }: StationDetailProps) {
   const distanceLabel = formatDistance(station.distanceKm);
   const isTesla = isTeslaStation(station);
@@ -151,6 +161,12 @@ export function StationDetail({
           </span>
         )}
         {distanceLabel && <span className="distance-pill">{distanceLabel}</span>}
+        {station.routeProgressKm != null && station.routeOffsetKm != null && (
+          <span className="route-station-pill">
+            출발 후 {formatDistance(station.routeProgressKm)} · 경로에서{' '}
+            {formatDistance(station.routeOffsetKm)}
+          </span>
+        )}
         <span className="operator-name">{station.busiNm}</span>
       </div>
 
@@ -194,6 +210,34 @@ export function StationDetail({
           </div>
         )}
       </div>
+
+      {routeModeOpen && (onToggleWaypoint || onSetAsGoal) && (
+        <div className="route-detail-actions">
+          {onToggleWaypoint && (
+            <button
+              type="button"
+              className={`route-detail-btn ${isWaypoint ? 'is-active' : ''}`}
+              disabled={!isWaypoint && !canAddWaypoint}
+              onClick={() => onToggleWaypoint(station)}
+            >
+              {isWaypoint
+                ? '경유지 제거'
+                : canAddWaypoint
+                  ? '이 충전소 경유하기'
+                  : '경유지 최대 5개'}
+            </button>
+          )}
+          {onSetAsGoal && (
+            <button
+              type="button"
+              className="route-detail-btn"
+              onClick={() => onSetAsGoal(station)}
+            >
+              도착지로 설정
+            </button>
+          )}
+        </div>
+      )}
 
       {showMobileShare && (
         <div className="mobile-share-box">

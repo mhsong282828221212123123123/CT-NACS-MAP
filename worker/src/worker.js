@@ -1,6 +1,10 @@
 const INFO_ENDPOINT = 'https://apis.data.go.kr/B552584/EvCharger/getChargerInfo';
 const STATUS_ENDPOINT = 'https://apis.data.go.kr/B552584/EvCharger/getChargerStatus';
 
+const NCP_DIRECTIONS_ENDPOINT = 'https://maps.apigw.ntruss.com/map-direction/v1/driving';
+const NCP_GEOCODE_ENDPOINT = 'https://maps.apigw.ntruss.com/map-geocode/v2/geocode';
+const NCP_REVERSE_GEOCODE_ENDPOINT = 'https://maps.apigw.ntruss.com/map-reversegeocode/v2/gc';
+
 const KV_SNAPSHOT_KEY = 'status_snapshot';
 const KV_MASTER_INDEX_KEY = 'master_index';
 
@@ -11,6 +15,9 @@ const MAX_STATUS_PAGES = 5;
 const PERIOD_MINUTES = '10';
 const NUM_OF_ROWS = 9999;
 const STATION_CACHE_TTL_SECONDS = 30;
+const ROUTE_CACHE_TTL_SECONDS = 60;
+const GEOCODE_CACHE_TTL_SECONDS = 300;
+const ALLOWED_ROUTE_OPTIONS = new Set(['traoptimal', 'trafast', 'traavoidtoll']);
 
 function normalizeText(value) {
   if (value === null || value === undefined) return '';
@@ -152,6 +159,87 @@ function getCorsHeaders(request, env) {
     headers['Access-Control-Allow-Origin'] = matched;
   }
   return headers;
+}
+
+function getNcpHeaders(env) {
+  const id = (env.NCP_CLIENT_ID ?? '').trim();
+  const secret = (env.NCP_CLIENT_SECRET ?? '').trim();
+  if (!id || !secret) return null;
+  return {
+    'x-ncp-apigw-api-key-id': id,
+    'x-ncp-apigw-api-key': secret,
+    Accept: 'application/json',
+  };
+}
+
+function isValidKoreaCoord(lat, lng) {
+  return (
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    lng >= 124 &&
+    lng <= 133 &&
+    lat >= 32 &&
+    lat <= 39.5
+  );
+}
+
+function parseLngLatPair(raw) {
+  const parts = String(raw ?? '')
+    .trim()
+    .split(',');
+  if (parts.length !== 2) return null;
+  const lng = Number(parts[0].trim());
+  const lat = Number(parts[1].trim());
+  if (!isValidKoreaCoord(lat, lng)) return null;
+  return {
+    lng,
+    lat,
+    text: `${lng.toFixed(6)},${lat.toFixed(6)}`,
+  };
+}
+
+function formatReverseGeocodeLabel(results) {
+  if (!Array.isArray(results) || results.length === 0) {
+    return { label: '', roadAddress: '', jibunAddress: '' };
+  }
+
+  const buildAddr = (entry) => {
+    if (!entry) return '';
+    const region = entry.region ?? {};
+    const land = entry.land ?? {};
+    const areaTokens = [
+      normalizeText(region.area1?.name),
+      normalizeText(region.area2?.name),
+      normalizeText(region.area3?.name),
+    ];
+    const roadName = normalizeText(land.name);
+    const num1 = normalizeText(land.number1);
+    const num2 = normalizeText(land.number2);
+    const numPart = num1 && num2 ? `${num1}-${num2}` : num1;
+    const building = normalizeText(land.addition0?.value);
+
+    const tokens = [];
+    for (const token of [...areaTokens, roadName, numPart]) {
+      if (token && !tokens.includes(token)) {
+        tokens.push(token);
+      }
+    }
+    const base = tokens.join(' ');
+    if (building && base && !base.includes(building)) {
+      return `${base} (${building})`;
+    }
+    return base || building;
+  };
+
+  const roadEntry = results.find((r) => r?.name === 'roadaddr');
+  const jibunEntry = results.find((r) => r?.name === 'addr');
+  const roadAddress = buildAddr(roadEntry);
+  const jibunAddress = buildAddr(jibunEntry);
+  return {
+    label: roadAddress || jibunAddress || '',
+    roadAddress,
+    jibunAddress,
+  };
 }
 
 function jsonResponse(payload, status, request, env, extraHeaders = {}) {
@@ -416,6 +504,69 @@ async function runSync(env) {
   return snapshot;
 }
 
+async function fetchJsonFromCacheOrOrigin(cacheUrl, ttlSeconds, request, env, ctx, loader) {
+  const cacheKey = new Request(cacheUrl);
+  const cachedRes = await caches.default.match(cacheKey);
+  if (cachedRes) {
+    const body = await cachedRes.text();
+    return new Response(body, {
+      status: cachedRes.status,
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': `public, max-age=${ttlSeconds}`,
+        'X-Worker-Cache': 'HIT',
+        ...getCorsHeaders(request, env),
+      },
+    });
+  }
+
+  const result = await loader();
+  if (!result.ok) {
+    return jsonResponse(result.payload, result.status, request, env, {
+      'Cache-Control': 'no-store',
+    });
+  }
+
+  const serialized = JSON.stringify(result.payload);
+  ctx.waitUntil(
+    caches.default.put(
+      cacheKey,
+      new Response(serialized, {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': `public, max-age=${ttlSeconds}`,
+        },
+      }),
+    ),
+  );
+
+  return new Response(serialized, {
+    status: 200,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': `public, max-age=${ttlSeconds}`,
+      'X-Worker-Cache': 'MISS',
+      ...getCorsHeaders(request, env),
+    },
+  });
+}
+
+async function fetchNcpJson(url, ncpHeaders) {
+  const res = await fetch(url, {
+    headers: ncpHeaders,
+    signal: AbortSignal.timeout(12000),
+  });
+  const text = await res.text();
+  let data = null;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    data = null;
+  }
+  return { res, text, data };
+}
+
 export default {
   async fetch(request, env, ctx) {
     if (request.method === 'OPTIONS') {
@@ -429,6 +580,7 @@ export default {
     try {
       const url = new URL(request.url);
       const apiKey = (env.DATA_GO_KR_API_KEY ?? '').trim();
+      const ncpHeaders = getNcpHeaders(env);
 
       if (url.pathname === '/' || url.pathname === '/health') {
         const snapshot = env.STATUS_KV
@@ -438,6 +590,7 @@ export default {
           {
             ok: true,
             configured: Boolean(apiKey),
+            ncpConfigured: Boolean(ncpHeaders),
             updatedAt: snapshot?.updatedAt ?? null,
             stationCount: snapshot?.stationCount ?? 0,
           },
@@ -445,6 +598,280 @@ export default {
           request,
           env,
           { 'Cache-Control': 'no-store' },
+        );
+      }
+
+      if (url.pathname === '/route') {
+        if (!ncpHeaders) {
+          return jsonResponse(
+            { ok: false, error: 'NCP Maps credentials not configured' },
+            503,
+            request,
+            env,
+            { 'Cache-Control': 'no-store' },
+          );
+        }
+
+        const start = parseLngLatPair(url.searchParams.get('start'));
+        const goal = parseLngLatPair(url.searchParams.get('goal'));
+        if (!start || !goal) {
+          return jsonResponse(
+            { ok: false, error: 'Invalid start or goal coordinates' },
+            400,
+            request,
+            env,
+          );
+        }
+
+        const rawOption = normalizeText(url.searchParams.get('option')) || 'traoptimal';
+        if (!ALLOWED_ROUTE_OPTIONS.has(rawOption)) {
+          return jsonResponse({ ok: false, error: 'Invalid route option' }, 400, request, env);
+        }
+
+        const rawWaypoints = normalizeText(url.searchParams.get('waypoints'));
+        const waypointTexts = [];
+        if (rawWaypoints) {
+          const parts = rawWaypoints.split('|').filter(Boolean);
+          if (parts.length > 5) {
+            return jsonResponse(
+              { ok: false, error: '경유지는 최대 5개까지 지원됩니다.' },
+              400,
+              request,
+              env,
+            );
+          }
+          for (const part of parts) {
+            const parsed = parseLngLatPair(part);
+            if (!parsed) {
+              return jsonResponse({ ok: false, error: 'Invalid waypoint coordinates' }, 400, request, env);
+            }
+            waypointTexts.push(parsed.text);
+          }
+        }
+
+        const cacheParams = new URLSearchParams({
+          start: start.text,
+          goal: goal.text,
+          option: rawOption,
+        });
+        if (waypointTexts.length > 0) {
+          cacheParams.set('waypoints', waypointTexts.join('|'));
+        }
+
+        return fetchJsonFromCacheOrOrigin(
+          `https://cache.ct-nacs-status.local/v1/route?${cacheParams.toString()}`,
+          ROUTE_CACHE_TTL_SECONDS,
+          request,
+          env,
+          ctx,
+          async () => {
+            const upstreamParams = new URLSearchParams({
+              start: start.text,
+              goal: goal.text,
+              option: rawOption,
+            });
+            if (waypointTexts.length > 0) {
+              upstreamParams.set('waypoints', waypointTexts.join('|'));
+            }
+
+            const { res, text, data } = await fetchNcpJson(
+              `${NCP_DIRECTIONS_ENDPOINT}?${upstreamParams.toString()}`,
+              ncpHeaders,
+            );
+
+            if (!res.ok) {
+              return {
+                ok: false,
+                status: res.status === 401 || res.status === 403 ? res.status : 502,
+                payload: {
+                  ok: false,
+                  upstreamStatus: res.status,
+                  error: data?.error?.message || data?.message || `Directions HTTP ${res.status}`,
+                  detail: text.slice(0, 200),
+                },
+              };
+            }
+
+            if (!data || data.code !== 0) {
+              return {
+                ok: false,
+                status: 400,
+                payload: {
+                  ok: false,
+                  code: data?.code ?? null,
+                  error: data?.message || '경로를 찾을 수 없습니다.',
+                },
+              };
+            }
+
+            const candidate =
+              data.route?.[rawOption]?.[0] ?? Object.values(data.route ?? {})[0]?.[0];
+            if (!candidate || !Array.isArray(candidate.path) || candidate.path.length < 2) {
+              return {
+                ok: false,
+                status: 404,
+                payload: { ok: false, error: '탐색된 도로 경로가 없습니다.' },
+              };
+            }
+
+            const rawSummary = candidate.summary ?? {};
+            const path = [];
+            for (const pt of candidate.path) {
+              if (!Array.isArray(pt) || pt.length < 2) continue;
+              const lng = Number(pt[0]);
+              const lat = Number(pt[1]);
+              if (!Number.isFinite(lng) || !Number.isFinite(lat)) continue;
+              path.push([Number(lng.toFixed(5)), Number(lat.toFixed(5))]);
+            }
+
+            return {
+              ok: true,
+              payload: {
+                ok: true,
+                option: rawOption,
+                summary: {
+                  distance: Number(rawSummary.distance ?? 0),
+                  duration: Number(rawSummary.duration ?? 0),
+                  tollFare: Number(rawSummary.tollFare ?? 0),
+                  bbox: Array.isArray(rawSummary.bbox) ? rawSummary.bbox : undefined,
+                },
+                path,
+              },
+            };
+          },
+        );
+      }
+
+      if (url.pathname === '/geocode') {
+        if (!ncpHeaders) {
+          return jsonResponse(
+            { ok: false, error: 'NCP Maps credentials not configured' },
+            503,
+            request,
+            env,
+            { 'Cache-Control': 'no-store' },
+          );
+        }
+
+        const query = normalizeText(url.searchParams.get('query'));
+        if (!query || query.length > 100) {
+          return jsonResponse({ ok: false, error: 'Invalid query' }, 400, request, env);
+        }
+
+        return fetchJsonFromCacheOrOrigin(
+          `https://cache.ct-nacs-status.local/v1/geocode?query=${encodeURIComponent(query)}`,
+          GEOCODE_CACHE_TTL_SECONDS,
+          request,
+          env,
+          ctx,
+          async () => {
+            const upstreamUrl = `${NCP_GEOCODE_ENDPOINT}?query=${encodeURIComponent(query)}`;
+            const { res, text, data } = await fetchNcpJson(upstreamUrl, ncpHeaders);
+
+            if (!res.ok) {
+              return {
+                ok: false,
+                status: res.status === 401 || res.status === 403 ? res.status : 502,
+                payload: {
+                  ok: false,
+                  upstreamStatus: res.status,
+                  error: data?.error?.message || data?.message || `Geocoding HTTP ${res.status}`,
+                  detail: text.slice(0, 200),
+                },
+              };
+            }
+
+            const addresses = Array.isArray(data?.addresses) ? data.addresses : [];
+            const results = [];
+            for (const item of addresses.slice(0, 8)) {
+              const lng = Number(item.x);
+              const lat = Number(item.y);
+              if (!isValidKoreaCoord(lat, lng)) continue;
+              const roadAddress = normalizeText(item.roadAddress);
+              const jibunAddress = normalizeText(item.jibunAddress);
+              const label = roadAddress || jibunAddress;
+              if (!label) continue;
+              results.push({
+                label,
+                roadAddress,
+                jibunAddress,
+                lat,
+                lng,
+              });
+            }
+
+            return {
+              ok: true,
+              payload: {
+                ok: true,
+                results,
+              },
+            };
+          },
+        );
+      }
+
+      if (url.pathname === '/reverse-geocode') {
+        if (!ncpHeaders) {
+          return jsonResponse(
+            { ok: false, error: 'NCP Maps credentials not configured' },
+            503,
+            request,
+            env,
+            { 'Cache-Control': 'no-store' },
+          );
+        }
+
+        const lat = Number(url.searchParams.get('lat'));
+        const lng = Number(url.searchParams.get('lng'));
+        if (!isValidKoreaCoord(lat, lng)) {
+          return jsonResponse({ ok: false, error: 'Invalid lat or lng' }, 400, request, env);
+        }
+
+        const cacheLat = lat.toFixed(4);
+        const cacheLng = lng.toFixed(4);
+        return fetchJsonFromCacheOrOrigin(
+          `https://cache.ct-nacs-status.local/v1/reverse-geocode?lat=${cacheLat}&lng=${cacheLng}`,
+          GEOCODE_CACHE_TTL_SECONDS,
+          request,
+          env,
+          ctx,
+          async () => {
+            const upstreamParams = new URLSearchParams({
+              coords: `${lng.toFixed(6)},${lat.toFixed(6)}`,
+              orders: 'roadaddr,addr',
+              output: 'json',
+            });
+            const { res, text, data } = await fetchNcpJson(
+              `${NCP_REVERSE_GEOCODE_ENDPOINT}?${upstreamParams.toString()}`,
+              ncpHeaders,
+            );
+
+            if (!res.ok) {
+              return {
+                ok: false,
+                status: res.status === 401 || res.status === 403 ? res.status : 502,
+                payload: {
+                  ok: false,
+                  upstreamStatus: res.status,
+                  error:
+                    data?.error?.message || data?.message || `Reverse Geocoding HTTP ${res.status}`,
+                  detail: text.slice(0, 200),
+                },
+              };
+            }
+
+            const formatted = formatReverseGeocodeLabel(data?.results);
+            return {
+              ok: true,
+              payload: {
+                ok: true,
+                label: formatted.label || `${lat.toFixed(4)}, ${lng.toFixed(4)}`,
+                roadAddress: formatted.roadAddress,
+                jibunAddress: formatted.jibunAddress,
+              },
+            };
+          },
         );
       }
 
