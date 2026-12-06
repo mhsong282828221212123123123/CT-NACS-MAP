@@ -621,6 +621,7 @@ const TESLA_DEFAULT_API_BASE = 'https://fleet-api.prd.na.vn.cloud.tesla.com';
 const TESLA_SCOPE = 'openid offline_access vehicle_device_data';
 const TESLA_STATE_PREFIX = 'tesla_oauth_state:';
 const TESLA_SESSION_PREFIX = 'tesla_session:';
+const TESLA_PARTNER_REG_PREFIX = 'tesla_partner_registered:';
 const TESLA_STATE_TTL_SECONDS = 600;
 const TESLA_SESSION_TTL_SECONDS = 2592000;
 const MILE_TO_KM = 1.60934;
@@ -720,7 +721,93 @@ async function loadValidTeslaSession(env, sessionId, requestUrl) {
   }
 }
 
-async function teslaApiFetch(session, env, sessionId, apiPath, init = {}) {
+async function registerTeslaPartnerAccount(env, requestUrl, apiBase = TESLA_DEFAULT_API_BASE) {
+  const cfg = getTeslaConfig(env, requestUrl);
+  if (!cfg.configured || !cfg.publicKeyConfigured) {
+    return {
+      ok: false,
+      status: 400,
+      domain: requestUrl.hostname,
+      error: 'TESLA_CLIENT_ID, TESLA_CLIENT_SECRET, and TESLA_PUBLIC_KEY_PEM are required',
+    };
+  }
+
+  try {
+    const tokenBody = new URLSearchParams({
+      grant_type: 'client_credentials',
+      client_id: cfg.clientId,
+      client_secret: cfg.clientSecret,
+      scope: TESLA_SCOPE,
+      audience: apiBase,
+    });
+    const tokenRes = await fetch(TESLA_TOKEN_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        Accept: 'application/json',
+      },
+      body: tokenBody.toString(),
+      signal: AbortSignal.timeout(15000),
+    });
+    const tokenData = await tokenRes.json().catch(() => null);
+    if (!tokenRes.ok || !tokenData?.access_token) {
+      return {
+        ok: false,
+        status: tokenRes.status,
+        domain: requestUrl.hostname,
+        error: tokenData?.error_description || tokenData?.error || `Partner token HTTP ${tokenRes.status}`,
+      };
+    }
+
+    const regRes = await fetch(`${apiBase}/api/1/partner_accounts`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${tokenData.access_token}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({ domain: requestUrl.hostname }),
+      signal: AbortSignal.timeout(15000),
+    });
+    const regText = await regRes.text();
+    let regData = null;
+    try {
+      regData = JSON.parse(regText);
+    } catch {
+      regData = null;
+    }
+
+    if (!regRes.ok) {
+      return {
+        ok: false,
+        status: regRes.status,
+        domain: requestUrl.hostname,
+        error: regData?.error || regData?.error_description || regText.slice(0, 300),
+      };
+    }
+
+    if (env.STATUS_KV) {
+      await env.STATUS_KV.put(`${TESLA_PARTNER_REG_PREFIX}${apiBase}`, new Date().toISOString()).catch(
+        () => {},
+      );
+    }
+
+    return {
+      ok: true,
+      status: regRes.status,
+      domain: requestUrl.hostname,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      status: 502,
+      domain: requestUrl.hostname,
+      error: err?.message ?? 'Partner registration request failed',
+    };
+  }
+}
+
+async function teslaApiFetch(session, env, sessionId, apiPath, init = {}, requestUrl = null) {
   const baseUrl = session.apiBase || TESLA_DEFAULT_API_BASE;
   const doCall = async (host) => {
     const res = await fetch(`${host}${apiPath}`, {
@@ -744,10 +831,18 @@ async function teslaApiFetch(session, env, sessionId, apiPath, init = {}) {
 
   let result = await doCall(baseUrl);
   if (result.res.status === 421) {
-    const regionCall = await doCall(baseUrl === TESLA_DEFAULT_API_BASE ? 'https://fleet-api.prd.eu.vn.cloud.tesla.com' : TESLA_DEFAULT_API_BASE);
-    const regionHost = regionCall.data?.response?.fleet_api_base_url || result.data?.response?.fleet_api_base_url;
+    const regionCall = await doCall(
+      baseUrl === TESLA_DEFAULT_API_BASE
+        ? 'https://fleet-api.prd.eu.vn.cloud.tesla.com'
+        : TESLA_DEFAULT_API_BASE,
+    );
+    const regionHost =
+      regionCall.data?.response?.fleet_api_base_url || result.data?.response?.fleet_api_base_url;
     let nextHost = '';
-    if (typeof regionHost === 'string' && /^https:\/\/fleet-api\.prd\.[a-z0-9.-]+\.cloud\.tesla\.com$/i.test(regionHost.trim())) {
+    if (
+      typeof regionHost === 'string' &&
+      /^https:\/\/fleet-api\.prd\.[a-z0-9.-]+\.cloud\.tesla\.com$/i.test(regionHost.trim())
+    ) {
       nextHost = regionHost.trim();
     } else {
       const userRegionRes = await fetch(`${baseUrl}/api/1/users/region`, {
@@ -759,7 +854,10 @@ async function teslaApiFetch(session, env, sessionId, apiPath, init = {}) {
       }).catch(() => null);
       const userRegionJson = userRegionRes ? await userRegionRes.json().catch(() => null) : null;
       const candidateHost = userRegionJson?.response?.fleet_api_base_url;
-      if (typeof candidateHost === 'string' && /^https:\/\/fleet-api\.prd\.[a-z0-9.-]+\.cloud\.tesla\.com$/i.test(candidateHost.trim())) {
+      if (
+        typeof candidateHost === 'string' &&
+        /^https:\/\/fleet-api\.prd\.[a-z0-9.-]+\.cloud\.tesla\.com$/i.test(candidateHost.trim())
+      ) {
         nextHost = candidateHost.trim();
       }
     }
@@ -773,6 +871,19 @@ async function teslaApiFetch(session, env, sessionId, apiPath, init = {}) {
       result = await doCall(nextHost);
     }
   }
+
+  if (
+    !result.res.ok &&
+    requestUrl &&
+    (result.res.status === 412 ||
+      /must be registered in the current region/i.test(String(result.data?.error || result.text || '')))
+  ) {
+    const reg = await registerTeslaPartnerAccount(env, requestUrl, result.host);
+    if (reg.ok) {
+      result = await doCall(result.host);
+    }
+  }
+
   return result;
 }
 
@@ -1354,14 +1465,28 @@ export default {
 
       if (url.pathname === '/tesla/config') {
         const cfg = getTeslaConfig(env, url);
+        let partnerRegistration = null;
+        if (url.searchParams.get('register') === '1') {
+          partnerRegistration = await registerTeslaPartnerAccount(env, url, TESLA_DEFAULT_API_BASE);
+        }
+        const partnerRegistered = Boolean(
+          partnerRegistration?.ok ||
+            (env.STATUS_KV
+              ? await env.STATUS_KV.get(`${TESLA_PARTNER_REG_PREFIX}${TESLA_DEFAULT_API_BASE}`).catch(
+                  () => null,
+                )
+              : null),
+        );
         return jsonResponse(
           {
             ok: true,
             configured: cfg.configured,
             publicKeyConfigured: cfg.publicKeyConfigured,
+            partnerRegistered,
             redirectUri: cfg.redirectUri,
             publicKeyUrl: `${url.origin}/.well-known/appspecific/com.tesla.3p.public-key.pem`,
             regionBase: TESLA_DEFAULT_API_BASE,
+            ...(partnerRegistration ? { partnerRegistration } : {}),
           },
           200,
           request,
@@ -1479,7 +1604,7 @@ export default {
             { 'Cache-Control': 'no-store' },
           );
         }
-        const { res, data } = await teslaApiFetch(session, env, sessionId, '/api/1/vehicles');
+        const { res, data } = await teslaApiFetch(session, env, sessionId, '/api/1/vehicles', {}, url);
         if (!res.ok) {
           return jsonResponse(
             {
@@ -1523,13 +1648,25 @@ export default {
 
         const wake = url.searchParams.get('wake') === '1';
         if (wake) {
-          const wakeCall = await teslaApiFetch(session, env, sessionId, `/api/1/vehicles/${vin}/wake_up`, {
-            method: 'POST',
-          });
+          const wakeCall = await teslaApiFetch(
+            session,
+            env,
+            sessionId,
+            `/api/1/vehicles/${vin}/wake_up`,
+            { method: 'POST' },
+            url,
+          );
           if (wakeCall.data?.response?.state !== 'online') {
             for (let attempt = 0; attempt < 3; attempt++) {
               await new Promise((r) => setTimeout(r, 2000));
-              const ping = await teslaApiFetch(session, env, sessionId, `/api/1/vehicles/${vin}`);
+              const ping = await teslaApiFetch(
+                session,
+                env,
+                sessionId,
+                `/api/1/vehicles/${vin}`,
+                {},
+                url,
+              );
               if (ping.data?.response?.state === 'online') break;
             }
           }
@@ -1540,6 +1677,8 @@ export default {
           env,
           sessionId,
           `/api/1/vehicles/${vin}/vehicle_data?endpoints=charge_state`,
+          {},
+          url,
         );
 
         if (res.status === 408) {
