@@ -838,6 +838,7 @@ export function App() {
   const handleSelectStation = useCallback(
     (station: NacsStationWithDistance) => {
       setSelectedId(station.statId);
+      setMapContextPrompt(null);
       setMobileView('map');
       setCenterTarget((prev) => ({
         coords: { lat: station.lat, lng: station.lng },
@@ -1102,7 +1103,6 @@ export function App() {
 
   const handleMapContextSelect = useCallback(
     ({ coords, offset }: { coords: Coordinates; offset?: { x: number; y: number } }) => {
-      if (!routeModeOpen) return;
       setSelectedId(null);
       setPickTarget(null);
       const seq = ++contextGeocodeSeqRef.current;
@@ -1156,7 +1156,7 @@ export function App() {
           }
         });
     },
-    [routeModeOpen],
+    [],
   );
 
   const handleConfirmMapContext = useCallback(
@@ -1168,9 +1168,20 @@ export function App() {
         label: mapContextPrompt.label || '지도 선택 위치',
       };
       setMapContextPrompt(null);
+      setRouteModeOpen(true);
+      setMobileView('map');
+      setPickTarget(null);
 
-      const nextStart = role === 'start' ? chosenPoint : routeStart;
+      let nextStart = role === 'start' ? chosenPoint : routeStart;
       const nextGoal = role === 'goal' ? chosenPoint : routeGoal;
+      if (role === 'goal' && !nextStart && userLocation) {
+        nextStart = {
+          lat: userLocation.lat,
+          lng: userLocation.lng,
+          label: '내 현재 위치',
+        };
+        setRouteStart(nextStart);
+      }
       if (role === 'start') setRouteStart(chosenPoint);
       if (role === 'goal') setRouteGoal(chosenPoint);
 
@@ -1178,7 +1189,15 @@ export function App() {
         void requestRoute(nextStart, nextGoal, routeWaypoints, routeOption);
       }
     },
-    [mapContextPrompt, routeStart, routeGoal, routeWaypoints, routeOption, requestRoute],
+    [
+      mapContextPrompt,
+      routeStart,
+      routeGoal,
+      userLocation,
+      routeWaypoints,
+      routeOption,
+      requestRoute,
+    ],
   );
 
   useEffect(() => {
@@ -1734,8 +1753,7 @@ export function App() {
             routeGoal={routeModeOpen ? routeGoal : null}
             routeWaypoints={routeModeOpen ? routeWaypoints : []}
             recommendedStations={routeModeOpen ? recommendations : []}
-            routeModeOpen={routeModeOpen}
-            contextPin={routeModeOpen && mapContextPrompt ? mapContextPrompt.coords : null}
+            contextPin={mapContextPrompt ? mapContextPrompt.coords : null}
             pickTarget={routeModeOpen ? pickTarget : null}
             onMapPick={handleMapPick}
             onMapContextSelect={handleMapContextSelect}
@@ -1792,7 +1810,7 @@ export function App() {
             </div>
           )}
 
-          {routeModeOpen && mapContextPrompt && (
+          {mapContextPrompt && (
             <div
               className="route-context-menu"
               role="dialog"

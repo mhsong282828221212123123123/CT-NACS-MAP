@@ -26,7 +26,6 @@ interface NaverMapProps {
   routeGoal?: RoutePoint | null;
   routeWaypoints?: RoutePoint[];
   recommendedStations?: RouteRecommendation[];
-  routeModeOpen?: boolean;
   contextPin?: Coordinates | null;
   pickTarget?: MapPickTarget;
   onMapPick?: (coords: Coordinates) => void;
@@ -289,7 +288,6 @@ export function NaverMap({
   routeGoal = null,
   routeWaypoints = [],
   recommendedStations = [],
-  routeModeOpen = false,
   contextPin = null,
   pickTarget = null,
   onMapPick,
@@ -310,8 +308,6 @@ export function NaverMap({
   onSelectRef.current = onSelectStation;
   const onMapClickRef = useRef(onMapClick);
   onMapClickRef.current = onMapClick;
-  const routeModeOpenRef = useRef(routeModeOpen);
-  routeModeOpenRef.current = routeModeOpen;
   const pickTargetRef = useRef<MapPickTarget>(pickTarget);
   pickTargetRef.current = pickTarget;
   const onMapPickRef = useRef(onMapPick);
@@ -427,7 +423,7 @@ export function NaverMap({
       domEvent?: { preventDefault?: () => void };
       pointerEvent?: { preventDefault?: () => void };
     }) => {
-      if (!routeModeOpenRef.current || !e?.coord) return;
+      if (!onMapContextSelectRef.current || !e?.coord) return;
       const now = Date.now();
       if (now - lastMarkerClickAtRef.current < 250) return;
       if (now - lastContextActionAtRef.current < 350) return;
@@ -827,12 +823,12 @@ export function NaverMap({
     <div
       className="map-wrapper"
       onContextMenu={(e) => {
-        if (routeModeOpen) e.preventDefault();
+        if (onMapContextSelect) e.preventDefault();
       }}
     >
       <div
         ref={containerRef}
-        className={`map-canvas ${pickTarget ? 'pick-mode' : ''} ${routeModeOpen ? 'route-context-enabled' : ''}`}
+        className={`map-canvas ${pickTarget ? 'pick-mode' : ''} ${onMapContextSelect ? 'route-context-enabled' : ''}`}
       />
       {sdkStatus === 'loading' && (
         <div className="map-loading-overlay">네이버 지도를 불러오는 중...</div>
