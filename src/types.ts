@@ -157,7 +157,12 @@ declare global {
           addListener: (
             target: unknown,
             eventName: string,
-            handler: (event?: { coord?: { lat: () => number; lng: () => number } }) => void,
+            handler: (event?: {
+              coord?: { lat: () => number; lng: () => number };
+              offset?: { x: number; y: number };
+              domEvent?: { preventDefault?: () => void };
+              pointerEvent?: { preventDefault?: () => void };
+            }) => void,
           ) => void;
           clearInstanceListeners: (target: unknown) => void;
           trigger?: (target: unknown, eventName: string) => void;

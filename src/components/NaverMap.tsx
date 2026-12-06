@@ -26,8 +26,11 @@ interface NaverMapProps {
   routeGoal?: RoutePoint | null;
   routeWaypoints?: RoutePoint[];
   recommendedStations?: RouteRecommendation[];
+  routeModeOpen?: boolean;
+  contextPin?: Coordinates | null;
   pickTarget?: MapPickTarget;
   onMapPick?: (coords: Coordinates) => void;
+  onMapContextSelect?: (payload: { coords: Coordinates; offset?: { x: number; y: number } }) => void;
   onAcceptRecommendation?: (rec: RouteRecommendation) => void;
 }
 
@@ -286,8 +289,11 @@ export function NaverMap({
   routeGoal = null,
   routeWaypoints = [],
   recommendedStations = [],
+  routeModeOpen = false,
+  contextPin = null,
   pickTarget = null,
   onMapPick,
+  onMapContextSelect,
   onAcceptRecommendation,
 }: NaverMapProps) {
   const clientId = (import.meta.env.VITE_NAVER_MAP_CLIENT_ID ?? '').trim();
@@ -298,18 +304,24 @@ export function NaverMap({
   const routePolylinesRef = useRef<NaverPolylineInstance[]>([]);
   const routeMarkersRef = useRef<NaverMarkerInstance[]>([]);
   const recMarkersRef = useRef<NaverMarkerInstance[]>([]);
+  const contextMarkerRef = useRef<NaverMarkerInstance | null>(null);
   const lastFittedRouteRef = useRef<ActiveRoute | null>(null);
   const onSelectRef = useRef(onSelectStation);
   onSelectRef.current = onSelectStation;
   const onMapClickRef = useRef(onMapClick);
   onMapClickRef.current = onMapClick;
+  const routeModeOpenRef = useRef(routeModeOpen);
+  routeModeOpenRef.current = routeModeOpen;
   const pickTargetRef = useRef<MapPickTarget>(pickTarget);
   pickTargetRef.current = pickTarget;
   const onMapPickRef = useRef(onMapPick);
   onMapPickRef.current = onMapPick;
+  const onMapContextSelectRef = useRef(onMapContextSelect);
+  onMapContextSelectRef.current = onMapContextSelect;
   const onAcceptRecommendationRef = useRef(onAcceptRecommendation);
   onAcceptRecommendationRef.current = onAcceptRecommendation;
   const lastMarkerClickAtRef = useRef<number>(0);
+  const lastContextActionAtRef = useRef<number>(0);
 
   const [sdkStatus, setSdkStatus] = useState<SdkStatus>(
     clientId ? 'loading' : 'missing_key',
@@ -398,6 +410,7 @@ export function NaverMap({
     maps.Event.addListener(map, 'idle', syncZoom);
     maps.Event.addListener(map, 'click', (e) => {
       if (Date.now() - lastMarkerClickAtRef.current < 250) return;
+      if (Date.now() - lastContextActionAtRef.current < 400) return;
       if (pickTargetRef.current && e?.coord) {
         onMapPickRef.current?.({
           lat: e.coord.lat(),
@@ -407,6 +420,31 @@ export function NaverMap({
       }
       onMapClickRef.current?.();
     });
+
+    const handleContextEvent = (e?: {
+      coord?: { lat: () => number; lng: () => number };
+      offset?: { x: number; y: number };
+      domEvent?: { preventDefault?: () => void };
+      pointerEvent?: { preventDefault?: () => void };
+    }) => {
+      if (!routeModeOpenRef.current || !e?.coord) return;
+      const now = Date.now();
+      if (now - lastMarkerClickAtRef.current < 250) return;
+      if (now - lastContextActionAtRef.current < 350) return;
+      lastContextActionAtRef.current = now;
+      e.domEvent?.preventDefault?.();
+      e.pointerEvent?.preventDefault?.();
+      onMapContextSelectRef.current?.({
+        coords: {
+          lat: e.coord.lat(),
+          lng: e.coord.lng(),
+        },
+        offset: e.offset ? { x: e.offset.x, y: e.offset.y } : undefined,
+      });
+    };
+
+    maps.Event.addListener(map, 'rightclick', handleContextEvent);
+    maps.Event.addListener(map, 'longtap', handleContextEvent);
   }, [sdkStatus, centerTarget]);
 
   useEffect(() => {
@@ -707,6 +745,36 @@ export function NaverMap({
     };
   }, [sdkStatus, recommendedStations]);
 
+  useEffect(() => {
+    if (sdkStatus !== 'ready' || !mapRef.current || !window.naver?.maps) return;
+    const { maps } = window.naver;
+
+    if (contextMarkerRef.current) {
+      contextMarkerRef.current.setMap(null);
+      contextMarkerRef.current = null;
+    }
+
+    if (!contextPin) return;
+
+    contextMarkerRef.current = new maps.Marker({
+      position: new maps.LatLng(contextPin.lat, contextPin.lng),
+      map: mapRef.current,
+      title: '선택한 위치',
+      zIndex: 195,
+      icon: {
+        content: createRoutePinHtml('선택', '#0f172a'),
+        anchor: new maps.Point(24, 30),
+      },
+    });
+
+    return () => {
+      if (contextMarkerRef.current) {
+        contextMarkerRef.current.setMap(null);
+        contextMarkerRef.current = null;
+      }
+    };
+  }, [sdkStatus, contextPin]);
+
   const currentOrigin =
     typeof window !== 'undefined' ? window.location.origin : 'https://<username>.github.io';
 
@@ -756,8 +824,16 @@ export function NaverMap({
   }
 
   return (
-    <div className="map-wrapper">
-      <div ref={containerRef} className={`map-canvas ${pickTarget ? 'pick-mode' : ''}`} />
+    <div
+      className="map-wrapper"
+      onContextMenu={(e) => {
+        if (routeModeOpen) e.preventDefault();
+      }}
+    >
+      <div
+        ref={containerRef}
+        className={`map-canvas ${pickTarget ? 'pick-mode' : ''} ${routeModeOpen ? 'route-context-enabled' : ''}`}
+      />
       {sdkStatus === 'loading' && (
         <div className="map-loading-overlay">네이버 지도를 불러오는 중...</div>
       )}

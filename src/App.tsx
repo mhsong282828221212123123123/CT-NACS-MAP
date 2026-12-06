@@ -7,6 +7,7 @@ import {
   ExternalLink,
   List,
   Map as MapIcon,
+  MapPin,
   RefreshCw,
   Route,
   Search,
@@ -373,8 +374,16 @@ export function App() {
   const [recLoading, setRecLoading] = useState(false);
   const [showRecsManually, setShowRecsManually] = useState(false);
   const [mobileOnRouteCollapsed, setMobileOnRouteCollapsed] = useState(false);
+  const [mapContextPrompt, setMapContextPrompt] = useState<{
+    coords: Coordinates;
+    offset?: { x: number; y: number };
+    label: string;
+    loadingLabel: boolean;
+  } | null>(null);
   const routeReqSeqRef = useRef<number>(0);
   const recReqSeqRef = useRef<number>(0);
+  const contextGeocodeSeqRef = useRef<number>(0);
+  const mapStageRef = useRef<HTMLElement | null>(null);
 
   const loadDataset = useCallback(async (silent = false) => {
     if (!silent) {
@@ -846,6 +855,7 @@ export function App() {
     stationReqSeqRef.current += 1;
     setStationLiveChecking(false);
     setSelectedId(null);
+    setMapContextPrompt(null);
   }, []);
 
   const requestRoute = useCallback(
@@ -938,6 +948,7 @@ export function App() {
       setShowRecsManually(false);
       setRouteModeOpen(false);
       setPickTarget(null);
+      setMapContextPrompt(null);
       setActiveRoute(null);
       setRouteError(null);
       return;
@@ -1020,6 +1031,7 @@ export function App() {
     setShowRecsManually(false);
     setRouteError(null);
     setPickTarget(null);
+    setMapContextPrompt(null);
     setActiveRoute(null);
     setRouteGoal(null);
     setRouteWaypoints([]);
@@ -1083,6 +1095,98 @@ export function App() {
     },
     [pickTarget, routeStart, routeGoal, routeWaypoints, routeOption, requestRoute],
   );
+
+  const handleMapContextSelect = useCallback(
+    ({ coords, offset }: { coords: Coordinates; offset?: { x: number; y: number } }) => {
+      if (!routeModeOpen) return;
+      setSelectedId(null);
+      setPickTarget(null);
+      const seq = ++contextGeocodeSeqRef.current;
+      setMapContextPrompt({
+        coords,
+        offset,
+        label: '',
+        loadingLabel: Boolean(STATUS_API_BASE),
+      });
+
+      if (!STATUS_API_BASE) return;
+
+      fetch(
+        `${STATUS_API_BASE}/reverse-geocode?lat=${coords.lat.toFixed(6)}&lng=${coords.lng.toFixed(6)}`,
+        { signal: AbortSignal.timeout(8000) },
+      )
+        .then(async (r) =>
+          r.ok ? ((await r.json()) as { ok?: boolean; label?: string }) : null,
+        )
+        .then((payload) => {
+          const label = payload?.ok ? payload.label?.trim() || '' : '';
+          if (contextGeocodeSeqRef.current === seq) {
+            setMapContextPrompt((prev) =>
+              prev && prev.coords.lat === coords.lat && prev.coords.lng === coords.lng
+                ? { ...prev, label: label || prev.label, loadingLabel: false }
+                : prev,
+            );
+          }
+          if (label) {
+            setRouteStart((prev) =>
+              prev &&
+              prev.lat === coords.lat &&
+              prev.lng === coords.lng &&
+              prev.label === '지도 선택 위치'
+                ? { ...prev, label }
+                : prev,
+            );
+            setRouteGoal((prev) =>
+              prev &&
+              prev.lat === coords.lat &&
+              prev.lng === coords.lng &&
+              prev.label === '지도 선택 위치'
+                ? { ...prev, label }
+                : prev,
+            );
+          }
+        })
+        .catch(() => {
+          if (contextGeocodeSeqRef.current === seq) {
+            setMapContextPrompt((prev) => (prev ? { ...prev, loadingLabel: false } : prev));
+          }
+        });
+    },
+    [routeModeOpen],
+  );
+
+  const handleConfirmMapContext = useCallback(
+    (role: 'start' | 'goal') => {
+      if (!mapContextPrompt) return;
+      const chosenPoint: RoutePoint = {
+        lat: mapContextPrompt.coords.lat,
+        lng: mapContextPrompt.coords.lng,
+        label: mapContextPrompt.label || '지도 선택 위치',
+      };
+      setMapContextPrompt(null);
+
+      const nextStart = role === 'start' ? chosenPoint : routeStart;
+      const nextGoal = role === 'goal' ? chosenPoint : routeGoal;
+      if (role === 'start') setRouteStart(chosenPoint);
+      if (role === 'goal') setRouteGoal(chosenPoint);
+
+      if (nextStart && nextGoal) {
+        void requestRoute(nextStart, nextGoal, routeWaypoints, routeOption);
+      }
+    },
+    [mapContextPrompt, routeStart, routeGoal, routeWaypoints, routeOption, requestRoute],
+  );
+
+  useEffect(() => {
+    if (!mapContextPrompt) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMapContextPrompt(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [mapContextPrompt]);
 
   const handleToggleStationWaypoint = useCallback(
     (station: NacsStationWithDistance) => {
@@ -1609,7 +1713,10 @@ export function App() {
           </div>
         </aside>
 
-        <section className={`map-stage ${mobileView === 'map' ? 'mobile-visible' : ''}`}>
+        <section
+          ref={mapStageRef}
+          className={`map-stage ${mobileView === 'map' ? 'mobile-visible' : ''}`}
+        >
           <NaverMap
             stations={mapStations}
             selectedStation={selectedStation}
@@ -1623,8 +1730,11 @@ export function App() {
             routeGoal={routeModeOpen ? routeGoal : null}
             routeWaypoints={routeModeOpen ? routeWaypoints : []}
             recommendedStations={routeModeOpen ? recommendations : []}
+            routeModeOpen={routeModeOpen}
+            contextPin={routeModeOpen && mapContextPrompt ? mapContextPrompt.coords : null}
             pickTarget={routeModeOpen ? pickTarget : null}
             onMapPick={handleMapPick}
+            onMapContextSelect={handleMapContextSelect}
             onAcceptRecommendation={handleAcceptRecommendation}
           />
 
@@ -1678,11 +1788,71 @@ export function App() {
             </div>
           )}
 
+          {routeModeOpen && mapContextPrompt && (
+            <div
+              className="route-context-menu"
+              role="dialog"
+              aria-label="이 위치 지정"
+              style={(() => {
+                const offset = mapContextPrompt.offset;
+                const stageEl = mapStageRef.current;
+                if (
+                  !offset ||
+                  !stageEl ||
+                  (typeof window !== 'undefined' && window.innerWidth <= 820)
+                ) {
+                  return undefined;
+                }
+                const rect = stageEl.getBoundingClientRect();
+                const left = Math.min(Math.max(12, offset.x + 8), Math.max(12, rect.width - 262));
+                const top = Math.min(Math.max(12, offset.y + 8), Math.max(12, rect.height - 165));
+                return { left: `${left}px`, top: `${top}px` };
+              })()}
+            >
+              <div className="route-context-header">
+                <span className="route-context-title">
+                  <MapPin size={13} />
+                  <strong>이 위치를 어디로 지정할까요?</strong>
+                </span>
+                <button
+                  type="button"
+                  className="route-context-close"
+                  onClick={() => setMapContextPrompt(null)}
+                  aria-label="선택 닫기"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+              <div className="route-context-addr">
+                {mapContextPrompt.loadingLabel
+                  ? '주소 확인 중...'
+                  : mapContextPrompt.label || '선택한 위치'}
+              </div>
+              <div className="route-context-actions">
+                <button
+                  type="button"
+                  className="route-context-btn start"
+                  onClick={() => handleConfirmMapContext('start')}
+                >
+                  출발지로 지정
+                </button>
+                <button
+                  type="button"
+                  className="route-context-btn goal"
+                  onClick={() => handleConfirmMapContext('goal')}
+                >
+                  도착지로 지정
+                </button>
+              </div>
+            </div>
+          )}
+
           {routeModeOpen &&
             activeRoute &&
             onRouteStations.length > 0 &&
             !selectedStation &&
-            !pickTarget && (
+            !pickTarget &&
+            !mapContextPrompt && (
               <section
                 className={`mobile-onroute-sheet ${mobileOnRouteCollapsed ? 'is-collapsed' : ''}`}
                 aria-label="경로상 충전소 목록"

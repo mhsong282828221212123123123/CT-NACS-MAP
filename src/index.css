@@ -1505,6 +1505,96 @@ body,
   cursor: crosshair !important;
 }
 
+.map-canvas.route-context-enabled {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.route-hint-text {
+  font-size: 11px;
+  color: #64748b;
+  line-height: 1.3;
+}
+
+.route-context-menu {
+  position: absolute;
+  width: 248px;
+  background: rgba(255, 255, 255, 0.98);
+  backdrop-filter: blur(8px);
+  border: 1px solid #cbd5e1;
+  border-radius: 14px;
+  padding: 10px 12px;
+  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.24);
+  z-index: 290;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.route-context-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.route-context-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: #0f172a;
+}
+
+.route-context-title svg {
+  color: #2563eb;
+  flex-shrink: 0;
+}
+
+.route-context-close {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid #e2e8f0;
+  border-radius: 9999px;
+  background: #f8fafc;
+  color: #475569;
+  cursor: pointer;
+}
+
+.route-context-addr {
+  font-size: 12px;
+  color: #475569;
+  line-height: 1.35;
+  word-break: keep-all;
+}
+
+.route-context-actions {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+
+.route-context-btn {
+  padding: 8px 6px;
+  border: 0;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.route-context-btn.start {
+  background: #16a34a;
+}
+
+.route-context-btn.goal {
+  background: #dc2626;
+}
+
 .route-panel {
   position: absolute;
   top: 12px;
@@ -2281,6 +2371,14 @@ body,
     bottom: 14px;
     font-size: 12px;
     padding: 7px 12px;
+  }
+
+  .route-context-menu {
+    left: 10px;
+    right: 10px;
+    bottom: 10px;
+    top: auto;
+    width: auto;
   }
 
   .mobile-onroute-sheet {
