@@ -59,7 +59,7 @@ export interface RouteRecommendation {
 
 export interface VehicleChargeState {
   enabled: boolean;
-  source: 'tesla' | 'manual';
+  source: 'tesla';
   vehicleName?: string;
   vin?: string;
   batteryLevel: number;
@@ -67,7 +67,7 @@ export interface VehicleChargeState {
   ratedRangeKm?: number;
   chargingState?: string;
   chargeLimitSoc?: number;
-  reserveKm: number;
+  reservePct: number;
   fetchedAt?: string;
 }
 
@@ -75,12 +75,17 @@ export interface OnRouteRangeAdvice {
   active: boolean;
   needsCharge: boolean;
   estRangeKm: number;
+  effectiveRangeKm: number;
+  safetyMarginPct: number;
+  reservePct: number;
   reserveKm: number;
   routeKm: number;
   arrivalRangeKm: number;
+  arrivalSocPct: number;
   recommendedStationId: string | null;
   recommendedStationName: string | null;
   arrivalAtRecommendedKm: number | null;
+  arrivalAtRecommendedSocPct: number | null;
   unreachableWarning: boolean;
 }
 

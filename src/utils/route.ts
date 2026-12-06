@@ -574,9 +574,12 @@ export function pickRecommendedOnRouteStation(
   return sorted[0]?.statId ?? null;
 }
 
+export const RANGE_SAFETY_MARGIN_PCT = 10;
+export const DEFAULT_ARRIVAL_RESERVE_PCT = 10;
+
 /**
- * Recommends a reachable on-route charging stop when the vehicle's estimated
- * range minus the arrival reserve buffer is insufficient for the full route.
+ * Recommends a reachable on-route charging stop when the vehicle's safety-adjusted
+ * estimated range would drop below 10% SoC on arrival at the destination.
  */
 export function evaluateRangeBasedRecommendation(
   onRouteStations: NacsStationWithDistance[],
@@ -584,43 +587,69 @@ export function evaluateRangeBasedRecommendation(
   vehicle: VehicleChargeState,
 ): OnRouteRangeAdvice {
   const estRangeKm = Math.max(0, Math.round(Number(vehicle.estRangeKm) || 0));
-  const reserveKm = Math.max(10, Math.min(150, Math.round(Number(vehicle.reserveKm) || 45)));
+  const rawBat = Number(vehicle.batteryLevel) || 0;
+  const batteryLevel = rawBat > 0 ? Math.max(1, Math.min(100, rawBat)) : 0;
+  const safetyMarginPct = RANGE_SAFETY_MARGIN_PCT;
+  const reservePct = Math.max(
+    10,
+    Math.min(40, Math.round(Number(vehicle.reservePct) || DEFAULT_ARRIVAL_RESERVE_PCT)),
+  );
+  const effectiveRangeKm = Math.round(estRangeKm * (1 - safetyMarginPct / 100));
 
-  if (!vehicle.enabled || estRangeKm <= 0 || !Number.isFinite(totalRouteKm) || totalRouteKm <= 0) {
+  if (
+    !vehicle.enabled ||
+    estRangeKm <= 0 ||
+    batteryLevel <= 0 ||
+    !Number.isFinite(totalRouteKm) ||
+    totalRouteKm <= 0
+  ) {
     return {
       active: false,
       needsCharge: false,
       estRangeKm,
-      reserveKm,
-      routeKm: totalRouteKm,
+      effectiveRangeKm,
+      safetyMarginPct,
+      reservePct,
+      reserveKm: 0,
+      routeKm: Number.isFinite(totalRouteKm) ? Math.round(totalRouteKm) : 0,
       arrivalRangeKm: 0,
+      arrivalSocPct: 0,
       recommendedStationId: null,
       recommendedStationName: null,
       arrivalAtRecommendedKm: null,
+      arrivalAtRecommendedSocPct: null,
       unreachableWarning: false,
     };
   }
 
   const routeKm = Math.round(totalRouteKm);
-  const arrivalRangeKm = Math.round(estRangeKm - totalRouteKm);
-  const needsCharge = arrivalRangeKm < reserveKm;
+  const fullEffectiveRangeKm = effectiveRangeKm / (batteryLevel / 100);
+  const reserveKm = Math.max(15, Math.round(fullEffectiveRangeKm * (reservePct / 100)));
+  const arrivalRangeKm = Math.round(effectiveRangeKm - totalRouteKm);
+  const arrivalSocPct = Math.round((arrivalRangeKm / fullEffectiveRangeKm) * 100);
+  const needsCharge = arrivalSocPct < reservePct || arrivalRangeKm < reserveKm;
 
   if (!needsCharge) {
     return {
       active: true,
       needsCharge: false,
       estRangeKm,
+      effectiveRangeKm,
+      safetyMarginPct,
+      reservePct,
       reserveKm,
       routeKm,
       arrivalRangeKm,
+      arrivalSocPct,
       recommendedStationId: null,
       recommendedStationName: null,
       arrivalAtRecommendedKm: null,
+      arrivalAtRecommendedSocPct: null,
       unreachableWarning: false,
     };
   }
 
-  const maxReachableKm = Math.max(0, estRangeKm - reserveKm);
+  const maxReachableKm = Math.max(0, effectiveRangeKm - reserveKm);
   const reachable = onRouteStations.filter(
     (st) =>
       st.routeProgressKm != null &&
@@ -634,12 +663,17 @@ export function evaluateRangeBasedRecommendation(
       active: true,
       needsCharge: true,
       estRangeKm,
+      effectiveRangeKm,
+      safetyMarginPct,
+      reservePct,
       reserveKm,
       routeKm,
       arrivalRangeKm,
+      arrivalSocPct,
       recommendedStationId: null,
       recommendedStationName: null,
       arrivalAtRecommendedKm: null,
+      arrivalAtRecommendedSocPct: null,
       unreachableWarning: true,
     };
   }
@@ -672,18 +706,27 @@ export function evaluateRangeBasedRecommendation(
   });
 
   const best = sorted[0];
-  const arrivalAtRecommendedKm = Math.round(estRangeKm - (best.routeProgressKm ?? 0));
+  const arrivalAtRecommendedKm = Math.round(effectiveRangeKm - (best.routeProgressKm ?? 0));
+  const arrivalAtRecommendedSocPct = Math.max(
+    0,
+    Math.round((arrivalAtRecommendedKm / fullEffectiveRangeKm) * 100),
+  );
 
   return {
     active: true,
     needsCharge: true,
     estRangeKm,
+    effectiveRangeKm,
+    safetyMarginPct,
+    reservePct,
     reserveKm,
     routeKm,
     arrivalRangeKm,
+    arrivalSocPct,
     recommendedStationId: best.statId,
     recommendedStationName: best.statNm,
     arrivalAtRecommendedKm,
+    arrivalAtRecommendedSocPct,
     unreachableWarning: false,
   };
 }

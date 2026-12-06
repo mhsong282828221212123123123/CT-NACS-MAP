@@ -264,10 +264,10 @@ const TESLA_SESSION_STORAGE_KEY = 'ct_nacs_tesla_session_v1';
 
 const DEFAULT_VEHICLE_STATE: VehicleChargeState = {
   enabled: false,
-  source: 'manual',
-  batteryLevel: 60,
-  estRangeKm: 240,
-  reserveKm: 45,
+  source: 'tesla',
+  batteryLevel: 0,
+  estRangeKm: 0,
+  reservePct: 10,
 };
 
 function loadStoredVehicleState(): VehicleChargeState {
@@ -276,20 +276,17 @@ function loadStoredVehicleState(): VehicleChargeState {
     const raw = window.localStorage.getItem(VEHICLE_STATE_STORAGE_KEY);
     if (!raw) return DEFAULT_VEHICLE_STATE;
     const parsed = JSON.parse(raw) as Partial<VehicleChargeState>;
+    if (parsed.source !== 'tesla' || !parsed.estRangeKm || !parsed.batteryLevel) {
+      return DEFAULT_VEHICLE_STATE;
+    }
     return {
       ...DEFAULT_VEHICLE_STATE,
       ...parsed,
       enabled: Boolean(parsed.enabled),
-      source: parsed.source === 'tesla' ? 'tesla' : 'manual',
-      batteryLevel: Number.isFinite(Number(parsed.batteryLevel))
-        ? Number(parsed.batteryLevel)
-        : DEFAULT_VEHICLE_STATE.batteryLevel,
-      estRangeKm: Number.isFinite(Number(parsed.estRangeKm))
-        ? Number(parsed.estRangeKm)
-        : DEFAULT_VEHICLE_STATE.estRangeKm,
-      reserveKm: Number.isFinite(Number(parsed.reserveKm))
-        ? Number(parsed.reserveKm)
-        : DEFAULT_VEHICLE_STATE.reserveKm,
+      source: 'tesla',
+      batteryLevel: Number(parsed.batteryLevel),
+      estRangeKm: Number(parsed.estRangeKm),
+      reservePct: 10,
     };
   } catch {
     return DEFAULT_VEHICLE_STATE;

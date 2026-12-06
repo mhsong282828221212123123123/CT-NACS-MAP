@@ -3,6 +3,7 @@ import {
   BatteryCharging,
   Car,
   ExternalLink,
+  Info,
   Loader2,
   Power,
   RefreshCw,
@@ -24,12 +25,6 @@ interface TeslaLinkModalProps {
   onClearSession: () => void;
   onClose: () => void;
 }
-
-const MANUAL_PRESETS: Array<{ label: string; batteryLevel: number; estRangeKm: number }> = [
-  { label: '180km (장거리 충전 필요)', batteryLevel: 40, estRangeKm: 180 },
-  { label: '280km', batteryLevel: 62, estRangeKm: 280 },
-  { label: '420km (충분)', batteryLevel: 90, estRangeKm: 420 },
-];
 
 function formatFetchedTime(iso?: string): string {
   if (!iso) return '';
@@ -61,16 +56,6 @@ export function TeslaLinkModal({
   const [isAsleep, setIsAsleep] = useState(false);
   const [apiError, setApiError] = useState<string | null>(oauthNotice);
   const [apiInfo, setApiInfo] = useState<string | null>(null);
-
-  const [manualBattery, setManualBattery] = useState<string>(String(vehicleState.batteryLevel));
-  const [manualRangeKm, setManualRangeKm] = useState<string>(String(vehicleState.estRangeKm));
-  const [reserveKm, setReserveKm] = useState<string>(String(vehicleState.reserveKm || 45));
-
-  useEffect(() => {
-    setManualBattery(String(vehicleState.batteryLevel));
-    setManualRangeKm(String(vehicleState.estRangeKm));
-    setReserveKm(String(vehicleState.reserveKm || 45));
-  }, [vehicleState.batteryLevel, vehicleState.estRangeKm, vehicleState.reserveKm]);
 
   useEffect(() => {
     if (!apiBase) {
@@ -151,7 +136,6 @@ export function TeslaLinkModal({
           return;
         }
 
-        const parsedReserve = Math.max(10, Math.min(150, Math.round(Number(reserveKm) || 45)));
         onChangeVehicleState({
           enabled: true,
           source: 'tesla',
@@ -162,7 +146,7 @@ export function TeslaLinkModal({
           ratedRangeKm: payload.ratedRangeKm,
           chargingState: payload.chargingState,
           chargeLimitSoc: payload.chargeLimitSoc,
-          reserveKm: parsedReserve,
+          reservePct: 10,
           fetchedAt: payload.fetchedAt,
         });
         setApiInfo('실시간 차량 충전 상태를 반영했습니다.');
@@ -172,7 +156,7 @@ export function TeslaLinkModal({
         setChargeLoading(false);
       }
     },
-    [apiBase, teslaSessionId, reserveKm, vehicleState.vehicleName, onChangeVehicleState, onClearSession],
+    [apiBase, teslaSessionId, vehicleState.vehicleName, onChangeVehicleState, onClearSession],
   );
 
   useEffect(() => {
@@ -246,32 +230,16 @@ export function TeslaLinkModal({
     setVehicles([]);
     setIsAsleep(false);
     setApiInfo('테슬라 계정 연동을 해제했습니다.');
-    if (vehicleState.source === 'tesla') {
-      onChangeVehicleState({
-        ...vehicleState,
-        source: 'manual',
-        enabled: false,
-        vin: undefined,
-        vehicleName: undefined,
-      });
-    }
-  };
-
-  const applyManualValues = (nextBat: number, nextRange: number, nextReserve: number) => {
-    const safeBattery = Math.max(1, Math.min(100, Math.round(nextBat)));
-    const safeRange = Math.max(10, Math.min(1000, Math.round(nextRange)));
-    const safeReserve = Math.max(10, Math.min(150, Math.round(nextReserve)));
     onChangeVehicleState({
-      enabled: true,
-      source: 'manual',
-      vehicleName: '직접 입력',
-      batteryLevel: safeBattery,
-      estRangeKm: safeRange,
-      reserveKm: safeReserve,
-      fetchedAt: new Date().toISOString(),
+      enabled: false,
+      source: 'tesla',
+      batteryLevel: 0,
+      estRangeKm: 0,
+      reservePct: 10,
     });
   };
 
+  const hasTelemetry = vehicleState.estRangeKm > 0 && vehicleState.batteryLevel > 0;
   const selectedVehicleObj = vehicles.find((v) => (v.vin || v.id) === selectedVin);
 
   return (
@@ -302,6 +270,7 @@ export function TeslaLinkModal({
           <input
             type="checkbox"
             checked={vehicleState.enabled}
+            disabled={!hasTelemetry && !vehicleState.enabled}
             onChange={(e) =>
               onChangeVehicleState({
                 ...vehicleState,
@@ -312,21 +281,27 @@ export function TeslaLinkModal({
           <span>예상 주행거리 기반 경로 충전 추천 사용</span>
         </label>
 
-        {vehicleState.enabled && (
+        <div className="tesla-safety-note">
+          <Info size={14} />
+          <span>
+            목적지 및 추천 충전소 도착 시 <strong>배터리 10% 이상</strong>이 남도록 계산하며,
+            고속 주행·기온 변화 등을 고려한 <strong>안전마진(10%)</strong>이 포함되어 있습니다.
+          </span>
+        </div>
+
+        {vehicleState.enabled && hasTelemetry && (
           <div className="tesla-active-pill">
             <BatteryCharging size={14} />
             <span>
               현재 적용: <strong>{vehicleState.batteryLevel}%</strong> · 예상{' '}
-              <strong>{vehicleState.estRangeKm}km</strong> (도착 여유 {vehicleState.reserveKm}km)
-              {vehicleState.source === 'tesla' && vehicleState.vehicleName
-                ? ` · ${vehicleState.vehicleName}`
-                : ' · 직접 입력'}
+              <strong>{vehicleState.estRangeKm}km</strong> (안전마진 포함 도착 최소 10% 유지)
+              {vehicleState.vehicleName ? ` · ${vehicleState.vehicleName}` : ''}
             </span>
           </div>
         )}
 
         <section className="tesla-section">
-          <h3>1. 테슬라 계정 연동 (Tesla Fleet API)</h3>
+          <h3>테슬라 계정 연동 (Tesla Fleet API)</h3>
 
           {configLoading ? (
             <p className="tesla-muted">
@@ -391,7 +366,7 @@ export function TeslaLinkModal({
                 </div>
               )}
 
-              {vehicleState.source === 'tesla' && vehicleState.fetchedAt && (
+              {hasTelemetry && vehicleState.fetchedAt && (
                 <div className="tesla-telemetry-meta">
                   <span>배터리 {vehicleState.batteryLevel}%</span>
                   <span>예상 {vehicleState.estRangeKm}km</span>
@@ -419,116 +394,13 @@ export function TeslaLinkModal({
             <div className="tesla-setup-box">
               <p className="tesla-muted">
                 Cloudflare Worker(<code>ct-nacs-status</code>)에 Tesla Fleet API 키가 아직
-                설정되지 않았습니다. 아래 <strong>직접 입력</strong>으로도 바로 테스트할 수
-                있습니다.
+                설정되지 않았습니다.
               </p>
-              <ul className="tesla-setup-list">
-                <li>
-                  Worker 환경 변수/시크릿: <code>TESLA_CLIENT_ID</code>,{' '}
-                  <code>TESLA_CLIENT_SECRET</code>, <code>TESLA_PUBLIC_KEY_PEM</code>
-                </li>
-                <li>
-                  Redirect URI:{' '}
-                  <code>
-                    {config?.redirectUri || 'https://ct-nacs-status.ddno2898.workers.dev/tesla/callback'}
-                  </code>
-                </li>
-                <li>
-                  Public Key URL:{' '}
-                  <code>
-                    {config?.publicKeyUrl ||
-                      'https://ct-nacs-status.ddno2898.workers.dev/.well-known/appspecific/com.tesla.3p.public-key.pem'}
-                  </code>
-                </li>
-              </ul>
             </div>
           )}
 
           {apiError && <div className="tesla-feedback error">{apiError}</div>}
           {apiInfo && <div className="tesla-feedback info">{apiInfo}</div>}
-        </section>
-
-        <section className="tesla-section">
-          <h3>2. 예상 주행거리 직접 입력 (즉시 테스트)</h3>
-          <div className="tesla-preset-row">
-            {MANUAL_PRESETS.map((preset) => (
-              <button
-                key={preset.estRangeKm}
-                type="button"
-                className="tesla-preset-btn"
-                onClick={() => {
-                  setManualBattery(String(preset.batteryLevel));
-                  setManualRangeKm(String(preset.estRangeKm));
-                  applyManualValues(preset.batteryLevel, preset.estRangeKm, Number(reserveKm) || 45);
-                }}
-              >
-                {preset.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="tesla-manual-grid">
-            <label>
-              <span>배터리 (%)</span>
-              <input
-                type="number"
-                min={1}
-                max={100}
-                value={manualBattery}
-                onChange={(e) => setManualBattery(e.target.value)}
-              />
-            </label>
-            <label>
-              <span>예상 주행거리 (km)</span>
-              <input
-                type="number"
-                min={10}
-                max={1000}
-                value={manualRangeKm}
-                onChange={(e) => setManualRangeKm(e.target.value)}
-              />
-            </label>
-            <label>
-              <span>도착 최소 여유 (km)</span>
-              <input
-                type="number"
-                min={10}
-                max={150}
-                value={reserveKm}
-                onChange={(e) => setReserveKm(e.target.value)}
-              />
-            </label>
-          </div>
-
-          <div className="tesla-manual-actions">
-            <button
-              type="button"
-              className="tesla-btn-primary"
-              onClick={() =>
-                applyManualValues(
-                  Number(manualBattery) || 60,
-                  Number(manualRangeKm) || 240,
-                  Number(reserveKm) || 45,
-                )
-              }
-            >
-              적용하고 추천 활성화
-            </button>
-            {vehicleState.enabled && (
-              <button
-                type="button"
-                className="tesla-btn-ghost"
-                onClick={() =>
-                  onChangeVehicleState({
-                    ...vehicleState,
-                    enabled: false,
-                  })
-                }
-              >
-                비활성화
-              </button>
-            )}
-          </div>
         </section>
       </div>
     </div>
