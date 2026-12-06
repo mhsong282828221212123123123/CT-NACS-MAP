@@ -1719,7 +1719,12 @@ export default {
           );
         }
 
-        const batteryLevel = Math.round(Number(cs.battery_level ?? 0));
+        const rawBatteryLevel = Math.round(Number(cs.battery_level ?? 0));
+        const usableRaw = cs.usable_battery_level;
+        const batteryLevel =
+          usableRaw !== null && usableRaw !== undefined && Number.isFinite(Number(usableRaw))
+            ? Math.round(Number(usableRaw))
+            : rawBatteryLevel;
         const estMiles = Number(cs.est_battery_range || cs.battery_range || 0);
         const ratedMiles = Number(cs.battery_range || cs.est_battery_range || 0);
         const estRangeKm = Math.round(estMiles * MILE_TO_KM);
@@ -1730,6 +1735,7 @@ export default {
             ok: true,
             vin,
             batteryLevel,
+            rawBatteryLevel,
             estRangeKm,
             ratedRangeKm,
             chargingState: normalizeText(cs.charging_state),

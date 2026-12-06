@@ -464,6 +464,88 @@ export function App() {
   const [vehicleState, setVehicleState] = useState<VehicleChargeState>(() =>
     loadStoredVehicleState(),
   );
+  const [vehicleRefreshing, setVehicleRefreshing] = useState(false);
+  const [vehicleRefreshNote, setVehicleRefreshNote] = useState<string | null>(null);
+  const vehicleNoteTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (vehicleNoteTimerRef.current !== null) {
+        window.clearTimeout(vehicleNoteTimerRef.current);
+      }
+    };
+  }, []);
+
+  const showVehicleNote = useCallback((note: string) => {
+    setVehicleRefreshNote(note);
+    if (vehicleNoteTimerRef.current !== null) {
+      window.clearTimeout(vehicleNoteTimerRef.current);
+    }
+    vehicleNoteTimerRef.current = window.setTimeout(() => {
+      setVehicleRefreshNote(null);
+    }, 3500);
+  }, []);
+
+  const handleQuickRefreshVehicle = useCallback(async () => {
+    if (!STATUS_API_BASE || !teslaSessionId || !vehicleState.vin || vehicleRefreshing) return;
+    setVehicleRefreshing(true);
+    try {
+      const res = await fetch(
+        `${STATUS_API_BASE}/tesla/charge-state?vin=${encodeURIComponent(vehicleState.vin)}&wake=0`,
+        {
+          headers: { 'X-Tesla-Session': teslaSessionId },
+          cache: 'no-store',
+          signal: AbortSignal.timeout(15000),
+        },
+      );
+      const payload = (await res.json()) as {
+        ok?: boolean;
+        asleep?: boolean;
+        error?: string;
+        batteryLevel?: number;
+        estRangeKm?: number;
+        ratedRangeKm?: number;
+        chargingState?: string;
+        chargeLimitSoc?: number;
+        fetchedAt?: string;
+      };
+
+      if (res.status === 401) {
+        setTeslaSessionId(null);
+        showVehicleNote('테슬라 연동 만료 · 설정에서 재연결');
+        return;
+      }
+      if (payload.asleep) {
+        showVehicleNote('차량 절전 중 · 설정에서 깨워 조회');
+        return;
+      }
+      if (!res.ok || !payload.ok || payload.estRangeKm == null) {
+        showVehicleNote('충전 상태 조회 실패');
+        return;
+      }
+
+      setVehicleState((prev) => ({
+        ...prev,
+        enabled: true,
+        source: 'tesla',
+        vin: prev.vin,
+        vehicleName: prev.vehicleName || 'Tesla 차량',
+        batteryLevel: Number(payload.batteryLevel ?? prev.batteryLevel),
+        estRangeKm: Number(payload.estRangeKm ?? prev.estRangeKm),
+        ratedRangeKm: payload.ratedRangeKm,
+        chargingState: payload.chargingState,
+        chargeLimitSoc: payload.chargeLimitSoc,
+        safetyMarginPct: normalizeSafetyMarginPct(prev.safetyMarginPct),
+        reservePct: 10,
+        fetchedAt: payload.fetchedAt,
+      }));
+      showVehicleNote('최신 상태 반영됨');
+    } catch {
+      showVehicleNote('충전 상태 조회 실패');
+    } finally {
+      setVehicleRefreshing(false);
+    }
+  }, [teslaSessionId, vehicleState.vin, vehicleRefreshing, showVehicleNote]);
 
   useEffect(() => {
     try {
@@ -1971,6 +2053,11 @@ export function App() {
               recLoading={recLoading}
               showRecsManually={showRecsManually}
               rangeAdvice={rangeAdvice}
+              vehicleBatteryLevel={vehicleState.batteryLevel}
+              canRefreshVehicle={Boolean(STATUS_API_BASE && teslaSessionId && vehicleState.vin)}
+              vehicleRefreshing={vehicleRefreshing}
+              vehicleRefreshNote={vehicleRefreshNote}
+              onRefreshVehicle={() => void handleQuickRefreshVehicle()}
               pickTarget={pickTarget}
               userLocation={userLocation}
               stations={dataset?.stations ?? []}

@@ -8,6 +8,7 @@ import {
   MapPin,
   Navigation,
   Plus,
+  RefreshCw,
   RotateCcw,
   Search,
   Share2,
@@ -53,6 +54,11 @@ interface RoutePanelProps {
   recLoading: boolean;
   showRecsManually: boolean;
   rangeAdvice?: OnRouteRangeAdvice | null;
+  vehicleBatteryLevel?: number;
+  canRefreshVehicle?: boolean;
+  vehicleRefreshing?: boolean;
+  vehicleRefreshNote?: string | null;
+  onRefreshVehicle?: () => void;
   pickTarget: MapPickTarget;
   userLocation: Coordinates | null;
   stations: NacsStation[];
@@ -384,6 +390,11 @@ export function RoutePanel({
   recLoading,
   showRecsManually,
   rangeAdvice = null,
+  vehicleBatteryLevel = 0,
+  canRefreshVehicle = false,
+  vehicleRefreshing = false,
+  vehicleRefreshNote = null,
+  onRefreshVehicle,
   pickTarget,
   userLocation,
   stations,
@@ -671,31 +682,63 @@ export function RoutePanel({
                     : 'ok'
               }`}
             >
-              {rangeAdvice.unreachableWarning ? (
-                <span>
-                  ⚠️ 예상 {rangeAdvice.estRangeKm}km · 안전마진 {rangeAdvice.safetyMarginPct}%·도착{' '}
-                  {rangeAdvice.reservePct}% 여유 내 경로상 충전소 없음
-                </span>
-              ) : rangeAdvice.needsCharge && rangeAdvice.recommendedStationName ? (
-                <span>
-                  ⚡ 예상 {rangeAdvice.estRangeKm}km ·{' '}
-                  <strong>{rangeAdvice.recommendedStationName}</strong> 추천 (안전마진{' '}
-                  {rangeAdvice.safetyMarginPct}% 포함 도착 약{' '}
-                  {rangeAdvice.arrivalAtRecommendedSocPct}% / {rangeAdvice.arrivalAtRecommendedKm}
-                  km)
-                </span>
-              ) : rangeAdvice.needsCharge ? (
-                <span>
-                  ⚡ 예상 {rangeAdvice.estRangeKm}km · 경로 중간 충전 권장 (안전마진{' '}
-                  {rangeAdvice.safetyMarginPct}% 포함 직행 시 약 {rangeAdvice.arrivalSocPct}% /{' '}
-                  {rangeAdvice.arrivalRangeKm}km)
-                </span>
-              ) : (
-                <span>
-                  ⚡ 예상 {rangeAdvice.estRangeKm}km · 충전 없이 도착 가능 (안전마진{' '}
-                  {rangeAdvice.safetyMarginPct}% 포함 도착 약 {rangeAdvice.arrivalSocPct}% /{' '}
-                  {rangeAdvice.arrivalRangeKm}km)
-                </span>
+              <div className="route-range-text">
+                {(() => {
+                  const batteryPrefix =
+                    vehicleBatteryLevel > 0
+                      ? `${vehicleBatteryLevel}% (${rangeAdvice.estRangeKm}km)`
+                      : `예상 ${rangeAdvice.estRangeKm}km`;
+                  if (rangeAdvice.unreachableWarning) {
+                    return (
+                      <span>
+                        ⚠️ {batteryPrefix} · 안전마진 {rangeAdvice.safetyMarginPct}%·도착{' '}
+                        {rangeAdvice.reservePct}% 여유 내 경로상 충전소 없음
+                      </span>
+                    );
+                  }
+                  if (rangeAdvice.needsCharge && rangeAdvice.recommendedStationName) {
+                    return (
+                      <span>
+                        ⚡ {batteryPrefix} · <strong>{rangeAdvice.recommendedStationName}</strong>{' '}
+                        추천 (안전마진 {rangeAdvice.safetyMarginPct}% 포함 도착 약{' '}
+                        {rangeAdvice.arrivalAtRecommendedSocPct}% /{' '}
+                        {rangeAdvice.arrivalAtRecommendedKm}km)
+                      </span>
+                    );
+                  }
+                  if (rangeAdvice.needsCharge) {
+                    return (
+                      <span>
+                        ⚡ {batteryPrefix} · 경로 중간 충전 권장 (안전마진{' '}
+                        {rangeAdvice.safetyMarginPct}% 포함 직행 시 약 {rangeAdvice.arrivalSocPct}% /{' '}
+                        {rangeAdvice.arrivalRangeKm}km)
+                      </span>
+                    );
+                  }
+                  return (
+                    <span>
+                      ⚡ {batteryPrefix} · 충전 없이 도착 가능 (안전마진{' '}
+                      {rangeAdvice.safetyMarginPct}% 포함 도착 약 {rangeAdvice.arrivalSocPct}% /{' '}
+                      {rangeAdvice.arrivalRangeKm}km)
+                    </span>
+                  );
+                })()}
+                {vehicleRefreshNote && (
+                  <small className="route-range-note">{vehicleRefreshNote}</small>
+                )}
+              </div>
+              {canRefreshVehicle && onRefreshVehicle && (
+                <button
+                  type="button"
+                  className="route-range-refresh-btn"
+                  onClick={onRefreshVehicle}
+                  disabled={vehicleRefreshing}
+                  title="테슬라 차량 최신 배터리 및 예상 주행거리 새로고침"
+                  aria-label="차량 배터리 새로고침"
+                >
+                  <RefreshCw size={11} className={vehicleRefreshing ? 'spin-icon' : ''} />
+                  <span>갱신</span>
+                </button>
               )}
             </div>
           )}
