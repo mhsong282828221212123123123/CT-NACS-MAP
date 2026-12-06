@@ -264,6 +264,7 @@ function insertWaypointInOrder(
 const VEHICLE_STATE_STORAGE_KEY = 'ct_nacs_vehicle_state_v1';
 const TESLA_SESSION_STORAGE_KEY = 'ct_nacs_tesla_session_v1';
 const THEME_STORAGE_KEY = 'ct_nacs_theme_v1';
+const VEHICLE_AUTO_REFRESH_MS = 30 * 60 * 1000;
 
 const DEFAULT_VEHICLE_STATE: VehicleChargeState = {
   enabled: false,
@@ -464,7 +465,11 @@ export function App() {
   const [vehicleState, setVehicleState] = useState<VehicleChargeState>(() =>
     loadStoredVehicleState(),
   );
+  const vehicleStateRef = useRef<VehicleChargeState>(vehicleState);
+  vehicleStateRef.current = vehicleState;
   const [vehicleRefreshing, setVehicleRefreshing] = useState(false);
+  const vehicleRefreshingRef = useRef<boolean>(false);
+  const lastVehicleAutoAttemptAtRef = useRef<number>(0);
   const [vehicleRefreshNote, setVehicleRefreshNote] = useState<string | null>(null);
   const vehicleNoteTimerRef = useRef<number | null>(null);
 
@@ -486,66 +491,119 @@ export function App() {
     }, 3500);
   }, []);
 
-  const handleQuickRefreshVehicle = useCallback(async () => {
-    if (!STATUS_API_BASE || !teslaSessionId || !vehicleState.vin || vehicleRefreshing) return;
-    setVehicleRefreshing(true);
-    try {
-      const res = await fetch(
-        `${STATUS_API_BASE}/tesla/charge-state?vin=${encodeURIComponent(vehicleState.vin)}&wake=0`,
-        {
-          headers: { 'X-Tesla-Session': teslaSessionId },
-          cache: 'no-store',
-          signal: AbortSignal.timeout(15000),
-        },
-      );
-      const payload = (await res.json()) as {
-        ok?: boolean;
-        asleep?: boolean;
-        error?: string;
-        batteryLevel?: number;
-        estRangeKm?: number;
-        ratedRangeKm?: number;
-        chargingState?: string;
-        chargeLimitSoc?: number;
-        fetchedAt?: string;
-      };
+  const refreshVehicleChargeState = useCallback(
+    async (silent: boolean) => {
+      const vin = vehicleStateRef.current.vin;
+      if (!STATUS_API_BASE || !teslaSessionId || !vin || vehicleRefreshingRef.current) return;
+      vehicleRefreshingRef.current = true;
+      setVehicleRefreshing(true);
+      lastVehicleAutoAttemptAtRef.current = Date.now();
+      try {
+        const res = await fetch(
+          `${STATUS_API_BASE}/tesla/charge-state?vin=${encodeURIComponent(vin)}&wake=0`,
+          {
+            headers: { 'X-Tesla-Session': teslaSessionId },
+            cache: 'no-store',
+            signal: AbortSignal.timeout(15000),
+          },
+        );
+        const payload = (await res.json()) as {
+          ok?: boolean;
+          asleep?: boolean;
+          error?: string;
+          batteryLevel?: number;
+          estRangeKm?: number;
+          ratedRangeKm?: number;
+          chargingState?: string;
+          chargeLimitSoc?: number;
+          fetchedAt?: string;
+        };
 
-      if (res.status === 401) {
-        setTeslaSessionId(null);
-        showVehicleNote('테슬라 연동 만료 · 설정에서 재연결');
-        return;
-      }
-      if (payload.asleep) {
-        showVehicleNote('차량 절전 중 · 설정에서 깨워 조회');
-        return;
-      }
-      if (!res.ok || !payload.ok || payload.estRangeKm == null) {
-        showVehicleNote('충전 상태 조회 실패');
-        return;
-      }
+        if (res.status === 401) {
+          setTeslaSessionId(null);
+          if (!silent) {
+            showVehicleNote('테슬라 연동 만료 · 설정에서 재연결');
+          }
+          return;
+        }
+        if (payload.asleep) {
+          if (!silent) {
+            showVehicleNote('차량 절전 중 · 설정에서 깨워 조회');
+          }
+          return;
+        }
+        if (!res.ok || !payload.ok || payload.estRangeKm == null) {
+          if (!silent) {
+            showVehicleNote('충전 상태 조회 실패');
+          }
+          return;
+        }
 
-      setVehicleState((prev) => ({
-        ...prev,
-        enabled: true,
-        source: 'tesla',
-        vin: prev.vin,
-        vehicleName: prev.vehicleName || 'Tesla 차량',
-        batteryLevel: Number(payload.batteryLevel ?? prev.batteryLevel),
-        estRangeKm: Number(payload.estRangeKm ?? prev.estRangeKm),
-        ratedRangeKm: payload.ratedRangeKm,
-        chargingState: payload.chargingState,
-        chargeLimitSoc: payload.chargeLimitSoc,
-        safetyMarginPct: normalizeSafetyMarginPct(prev.safetyMarginPct),
-        reservePct: 10,
-        fetchedAt: payload.fetchedAt,
-      }));
-      showVehicleNote('최신 상태 반영됨');
-    } catch {
-      showVehicleNote('충전 상태 조회 실패');
-    } finally {
-      setVehicleRefreshing(false);
+        setVehicleState((prev) => ({
+          ...prev,
+          enabled: true,
+          source: 'tesla',
+          vin: prev.vin,
+          vehicleName: prev.vehicleName || 'Tesla 차량',
+          batteryLevel: Number(payload.batteryLevel ?? prev.batteryLevel),
+          estRangeKm: Number(payload.estRangeKm ?? prev.estRangeKm),
+          ratedRangeKm: payload.ratedRangeKm,
+          chargingState: payload.chargingState,
+          chargeLimitSoc: payload.chargeLimitSoc,
+          safetyMarginPct: normalizeSafetyMarginPct(prev.safetyMarginPct),
+          reservePct: 10,
+          fetchedAt: payload.fetchedAt,
+        }));
+        showVehicleNote(silent ? '배터리 자동 갱신됨' : '최신 상태 반영됨');
+      } catch {
+        if (!silent) {
+          showVehicleNote('충전 상태 조회 실패');
+        }
+      } finally {
+        vehicleRefreshingRef.current = false;
+        setVehicleRefreshing(false);
+      }
+    },
+    [teslaSessionId, showVehicleNote],
+  );
+
+  const handleQuickRefreshVehicle = useCallback(
+    () => refreshVehicleChargeState(false),
+    [refreshVehicleChargeState],
+  );
+
+  const maybeAutoRefreshVehicle = useCallback(() => {
+    const cur = vehicleStateRef.current;
+    if (!STATUS_API_BASE || !teslaSessionId || !cur.enabled || !cur.vin) return;
+    if (vehicleRefreshingRef.current) return;
+    if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+
+    const fetchedTs = cur.fetchedAt ? Date.parse(cur.fetchedAt) : 0;
+    const now = Date.now();
+    const isDataStale = !Number.isFinite(fetchedTs) || now - fetchedTs >= VEHICLE_AUTO_REFRESH_MS;
+    const isCooldownElapsed = now - lastVehicleAutoAttemptAtRef.current >= VEHICLE_AUTO_REFRESH_MS;
+    if (isDataStale && isCooldownElapsed) {
+      void refreshVehicleChargeState(true);
     }
-  }, [teslaSessionId, vehicleState.vin, vehicleRefreshing, showVehicleNote]);
+  }, [teslaSessionId, refreshVehicleChargeState]);
+
+  useEffect(() => {
+    if (!teslaSessionId || !vehicleState.enabled || !vehicleState.vin) return;
+    maybeAutoRefreshVehicle();
+    const handleResume = () => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        maybeAutoRefreshVehicle();
+      }
+    };
+    window.addEventListener('focus', handleResume);
+    document.addEventListener('visibilitychange', handleResume);
+    const timer = window.setInterval(maybeAutoRefreshVehicle, 60_000);
+    return () => {
+      window.removeEventListener('focus', handleResume);
+      document.removeEventListener('visibilitychange', handleResume);
+      window.clearInterval(timer);
+    };
+  }, [teslaSessionId, vehicleState.enabled, vehicleState.vin, maybeAutoRefreshVehicle]);
 
   useEffect(() => {
     try {
@@ -1101,6 +1159,7 @@ export function App() {
       option: RouteOption,
     ) => {
       if (!start || !goal || !STATUS_API_BASE) return;
+      maybeAutoRefreshVehicle();
       const seq = ++routeReqSeqRef.current;
       setRouteLoading(true);
       setRouteError(null);
@@ -1164,7 +1223,7 @@ export function App() {
         }
       }
     },
-    [],
+    [maybeAutoRefreshVehicle],
   );
 
   const sharedLoadedRef = useRef(false);
