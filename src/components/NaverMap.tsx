@@ -26,6 +26,7 @@ interface NaverMapProps {
   routeGoal?: RoutePoint | null;
   routeWaypoints?: RoutePoint[];
   recommendedStations?: RouteRecommendation[];
+  recommendedOnRouteStationId?: string | null;
   contextPin?: Coordinates | null;
   pickTarget?: MapPickTarget;
   onMapPick?: (coords: Coordinates) => void;
@@ -86,11 +87,35 @@ const TESLA_T_SVG = `<svg width="13" height="13" viewBox="0 0 24 24" fill="#ffff
 
 const COMPACT_TESLA_SVG = `<svg width="10" height="10" viewBox="0 0 24 24" fill="#ffffff" aria-hidden="true"><path d="M12 5.4c3.4 0 6.8.5 9.2 1.6l.8-2.2C19.1 3.7 15.6 3.2 12 3.2S4.9 3.7 2 4.8l.8 2.2C5.2 5.9 8.6 5.4 12 5.4zm0 2.3c-2.6 0-5.1.3-7.4.9l1.2 1.9c1.6-.3 3.2-.5 4.8-.6l1.4 11.4 1.4-11.4c1.6.1 3.2.3 4.8.6l1.2-1.9c-2.3-.6-4.8-.9-7.4-.9z"/></svg>`;
 
-function createDotMarkerHtml(station: NacsStationWithDistance): string {
+const MAP_PICK_BADGE_HTML = `<span style="
+  position:absolute;
+  left:calc(100% + 4px);
+  top:50%;
+  transform:translateY(-50%);
+  padding:2px 5px;
+  border-radius:9999px;
+  background:#ea580c;
+  color:#ffffff;
+  border:1.5px solid #ffffff;
+  box-shadow:0 2px 6px rgba(234,88,12,0.45);
+  font-family:-apple-system,BlinkMacSystemFont,'Pretendard','Noto Sans KR',sans-serif;
+  font-size:10px;
+  font-weight:800;
+  line-height:1.05;
+  white-space:nowrap;
+  pointer-events:none;
+">추천</span>`;
+
+function createDotMarkerHtml(
+  station: NacsStationWithDistance,
+  isRecommendedPick: boolean,
+): string {
   const isTesla = isTeslaStation(station);
+  const badge = isRecommendedPick ? MAP_PICK_BADGE_HTML : '';
   if (isTesla) {
     return `
       <div style="
+        position:relative;
         width:10px;
         height:10px;
         border-radius:9999px;
@@ -98,13 +123,14 @@ function createDotMarkerHtml(station: NacsStationWithDistance): string {
         border:1.5px solid #ffffff;
         box-shadow:0 1px 4px rgba(227,25,55,0.45);
         cursor:pointer;
-      " title="${escapeHtml(station.statNm)}"></div>
+      " title="${escapeHtml(station.statNm)}">${badge}</div>
     `;
   }
 
   const bg = station.availableCount > 0 ? '#059669' : '#64748b';
   return `
     <div style="
+      position:relative;
       width:9px;
       height:9px;
       border-radius:9999px;
@@ -112,15 +138,20 @@ function createDotMarkerHtml(station: NacsStationWithDistance): string {
       border:1.5px solid #ffffff;
       box-shadow:0 1px 4px rgba(15,23,42,0.3);
       cursor:pointer;
-    " title="${escapeHtml(station.statNm)}"></div>
+    " title="${escapeHtml(station.statNm)}">${badge}</div>
   `;
 }
 
-function createCompactMarkerHtml(station: NacsStationWithDistance): string {
+function createCompactMarkerHtml(
+  station: NacsStationWithDistance,
+  isRecommendedPick: boolean,
+): string {
   const isTesla = isTeslaStation(station);
+  const badge = isRecommendedPick ? MAP_PICK_BADGE_HTML : '';
   if (isTesla) {
     return `
       <div style="
+        position:relative;
         width:20px;
         height:20px;
         border-radius:9999px;
@@ -131,13 +162,14 @@ function createCompactMarkerHtml(station: NacsStationWithDistance): string {
         align-items:center;
         justify-content:center;
         cursor:pointer;
-      " title="${escapeHtml(station.statNm)}">${COMPACT_TESLA_SVG}</div>
+      " title="${escapeHtml(station.statNm)}">${COMPACT_TESLA_SVG}${badge}</div>
     `;
   }
 
   const bg = station.availableCount > 0 ? '#059669' : '#64748b';
   return `
     <div style="
+      position:relative;
       width:14px;
       height:14px;
       border-radius:9999px;
@@ -145,17 +177,19 @@ function createCompactMarkerHtml(station: NacsStationWithDistance): string {
       border:2px solid #ffffff;
       box-shadow:0 2px 6px rgba(15,23,42,0.3);
       cursor:pointer;
-    " title="${escapeHtml(station.statNm)}"></div>
+    " title="${escapeHtml(station.statNm)}">${badge}</div>
   `;
 }
 
 function createStationMarkerHtml(
   station: NacsStationWithDistance,
   isSelected: boolean,
+  isRecommendedPick: boolean,
 ): string {
   const hasLive = station.hasLiveStatus !== false;
   const hasAvail = hasLive && station.availableCount > 0;
   const isTesla = isTeslaStation(station);
+  const badge = isRecommendedPick ? MAP_PICK_BADGE_HTML : '';
 
   if (isTesla) {
     const badgeText = hasLive
@@ -167,6 +201,7 @@ function createStationMarkerHtml(
 
     return `
       <div style="
+        position:relative;
         display:inline-flex;
         flex-direction:column;
         align-items:center;
@@ -206,7 +241,7 @@ function createStationMarkerHtml(
         ">
           <span style="font-size:10px;opacity:0.95;">SC</span>
           <span>${badgeText}</span>
-        </div>
+        </div>${badge}
       </div>
     `;
   }
@@ -218,6 +253,7 @@ function createStationMarkerHtml(
 
   return `
     <div style="
+      position:relative;
       display:inline-flex;
       align-items:center;
       gap:4px;
@@ -237,7 +273,7 @@ function createStationMarkerHtml(
       cursor:pointer;
     " title="${escapeHtml(station.statNm)}">
       <span style="font-size:10px;opacity:0.9;">${label}</span>
-      <span>${badgeText}</span>
+      <span>${badgeText}</span>${badge}
     </div>
   `;
 }
@@ -288,6 +324,7 @@ export function NaverMap({
   routeGoal = null,
   routeWaypoints = [],
   recommendedStations = [],
+  recommendedOnRouteStationId = null,
   contextPin = null,
   pickTarget = null,
   onMapPick,
@@ -527,19 +564,22 @@ export function NaverMap({
 
     const nextMarkers = stations.map((station) => {
       const isSelected = station.statId === selectedId;
+      const isRecommendedPick = Boolean(
+        recommendedOnRouteStationId && station.statId === recommendedOnRouteStationId,
+      );
       const isTesla = isTeslaStation(station);
 
       let content: string;
       let anchor: unknown;
 
       if (isSelected || mapZoom > compactMaxZoom) {
-        content = createStationMarkerHtml(station, isSelected);
+        content = createStationMarkerHtml(station, isSelected, isRecommendedPick);
         anchor = isTesla ? new maps.Point(34, 34) : new maps.Point(34, 14);
       } else if (mapZoom <= dotMaxZoom) {
-        content = createDotMarkerHtml(station);
+        content = createDotMarkerHtml(station, isRecommendedPick);
         anchor = new maps.Point(5, 5);
       } else {
-        content = createCompactMarkerHtml(station);
+        content = createCompactMarkerHtml(station, isRecommendedPick);
         anchor = isTesla ? new maps.Point(10, 10) : new maps.Point(7, 7);
       }
 
@@ -547,7 +587,15 @@ export function NaverMap({
         position: new maps.LatLng(station.lat, station.lng),
         map,
         title: station.statNm,
-        zIndex: isSelected ? 170 : isTesla ? 120 : station.availableCount > 0 ? 100 : 50,
+        zIndex: isSelected
+          ? 175
+          : isRecommendedPick
+            ? 165
+            : isTesla
+              ? 120
+              : station.availableCount > 0
+                ? 100
+                : 50,
         icon: {
           content,
           anchor,
@@ -563,7 +611,7 @@ export function NaverMap({
     });
 
     stationMarkersRef.current = nextMarkers;
-  }, [sdkStatus, stations, selectedStation, mapZoom, isCompactViewport]);
+  }, [sdkStatus, stations, selectedStation, recommendedOnRouteStationId, mapZoom, isCompactViewport]);
 
   useEffect(() => {
     if (sdkStatus !== 'ready' || !mapRef.current || !window.naver?.maps) return;

@@ -46,6 +46,7 @@ import {
   isOppositeDirectionRestArea,
   measureStationOnRoute,
   parseSharedRouteFromSearch,
+  pickRecommendedOnRouteStation,
 } from './utils/route';
 import {
   type AnalyticsConsent,
@@ -777,6 +778,14 @@ export function App() {
   const onRouteStations = useMemo(
     () => (activeRoute ? stationsWithDistance.filter((st) => Boolean(st.isOnRoute)) : []),
     [activeRoute, stationsWithDistance],
+  );
+
+  const recommendedOnRouteStationId = useMemo(
+    () =>
+      activeRoute && routeIndex
+        ? pickRecommendedOnRouteStation(onRouteStations, routeIndex.totalKm)
+        : null,
+    [activeRoute, routeIndex, onRouteStations],
   );
 
   const refreshSingleStation = useCallback((statId: string) => {
@@ -1671,6 +1680,7 @@ export function App() {
             ) : (
               stationsWithDistance.map((station) => {
                 const isSelected = station.statId === selectedId;
+                const isRecommendedPick = station.statId === recommendedOnRouteStationId;
                 const dist = formatDistance(station.distanceKm);
                 const isTesla = isTeslaStation(station);
                 return (
@@ -1693,6 +1703,7 @@ export function App() {
                           </span>
                         )}
                         {station.statNm}
+                        {isRecommendedPick && <span className="onroute-pick-badge">추천</span>}
                       </span>
                       {activeRoute && station.routeProgressKm != null ? (
                         <span className="station-card-route-meta">
@@ -1753,6 +1764,7 @@ export function App() {
             routeGoal={routeModeOpen ? routeGoal : null}
             routeWaypoints={routeModeOpen ? routeWaypoints : []}
             recommendedStations={routeModeOpen ? recommendations : []}
+            recommendedOnRouteStationId={recommendedOnRouteStationId}
             contextPin={mapContextPrompt ? mapContextPrompt.coords : null}
             pickTarget={routeModeOpen ? pickTarget : null}
             onMapPick={handleMapPick}
@@ -1908,6 +1920,7 @@ export function App() {
                     {onRouteStations.map((station) => {
                       const isTesla = isTeslaStation(station);
                       const isWp = routeWaypoints.some((wp) => wp.statId === station.statId);
+                      const isRecommendedPick = station.statId === recommendedOnRouteStationId;
                       const wpFull = routeWaypoints.length >= MAX_ROUTE_WAYPOINTS;
                       const noLive = station.hasLiveStatus === false;
                       const statusClass = noLive
@@ -1948,6 +1961,7 @@ export function App() {
                                 <span className="operator-tag">{getOperatorShortName(station)}</span>
                               )}
                               <span className="mobile-onroute-name">{station.statNm}</span>
+                              {isRecommendedPick && <span className="onroute-pick-badge">추천</span>}
                               {station.routeProgressKm != null && (
                                 <span className="mobile-onroute-prog">
                                   {formatDistance(station.routeProgressKm)}

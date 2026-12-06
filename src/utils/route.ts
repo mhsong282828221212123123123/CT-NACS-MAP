@@ -1,5 +1,5 @@
-import type { ActiveRoute, Coordinates, RouteOption, RoutePoint } from '../types';
-import { calcDistanceKm } from './geo';
+import type { ActiveRoute, Coordinates, NacsStationWithDistance, RouteOption, RoutePoint } from '../types';
+import { calcDistanceKm, isTeslaStation } from './geo';
 
 export const ON_ROUTE_MAX_KM = 0.3;
 export const MAX_ROUTE_WAYPOINTS = 3;
@@ -452,4 +452,51 @@ export function parseSharedRouteFromSearch(search: string): {
     waypoints,
     option,
   };
+}
+
+export const ON_ROUTE_RECOMMEND_MIN_COUNT = 3;
+export const ON_ROUTE_RECOMMEND_MIN_RATIO = 0.2;
+export const ON_ROUTE_RECOMMEND_MAX_RATIO = 0.8;
+
+/**
+ * Picks a single recommended charging stop along an active route when there are
+ * at least 3 on-route chargers, prioritizing mid-route [20%, 80%), Superchargers,
+ * and higher stall counts.
+ */
+export function pickRecommendedOnRouteStation(
+  onRouteStations: NacsStationWithDistance[],
+  totalRouteKm: number,
+): string | null {
+  if (
+    !Number.isFinite(totalRouteKm) ||
+    totalRouteKm <= 0 ||
+    onRouteStations.length < ON_ROUTE_RECOMMEND_MIN_COUNT
+  ) {
+    return null;
+  }
+
+  const midCandidates = onRouteStations.filter((st) => {
+    if (st.routeProgressKm == null || !Number.isFinite(st.routeProgressKm)) return false;
+    const ratio = st.routeProgressKm / totalRouteKm;
+    return ratio >= ON_ROUTE_RECOMMEND_MIN_RATIO && ratio < ON_ROUTE_RECOMMEND_MAX_RATIO;
+  });
+
+  if (midCandidates.length === 0) return null;
+
+  const superchargers = midCandidates.filter((st) => isTeslaStation(st));
+  const pool = superchargers.length > 0 ? superchargers : midCandidates;
+  const isScPool = superchargers.length > 0;
+
+  const sorted = [...pool].sort((a, b) => {
+    if (b.totalCount !== a.totalCount) return b.totalCount - a.totalCount;
+    if (!isScPool && b.availableCount !== a.availableCount) {
+      return b.availableCount - a.availableCount;
+    }
+    const aMidDist = Math.abs((a.routeProgressKm ?? 0) / totalRouteKm - 0.5);
+    const bMidDist = Math.abs((b.routeProgressKm ?? 0) / totalRouteKm - 0.5);
+    if (Math.abs(aMidDist - bMidDist) > 1e-6) return aMidDist - bMidDist;
+    return b.maxOutput - a.maxOutput;
+  });
+
+  return sorted[0]?.statId ?? null;
 }
