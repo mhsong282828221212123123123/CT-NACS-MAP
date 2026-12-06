@@ -666,7 +666,11 @@ export function App() {
       const isRouteWaypoint = waypointStatIds.has(st.statId);
       const measured = measureStationOnRoute({ lat: st.lat, lng: st.lng }, routeIndex, maxCheckKm);
       const isOppositeRest = measured
-        ? isOppositeDirectionRestArea(st.statNm, measured.side)
+        ? isOppositeDirectionRestArea(
+            { statId: st.statId, statNm: st.statNm, addr: st.addr },
+            measured.side,
+            { dirX: measured.dirX, dirY: measured.dirY },
+          )
         : false;
       const isOnRoute = Boolean(
         isRouteWaypoint || (measured && measured.offsetKm <= ON_ROUTE_MAX_KM && !isOppositeRest),
@@ -685,8 +689,8 @@ export function App() {
         isRouteWaypoint,
       };
 
-      if (!isOnRoute && !isRouteWaypoint) {
-        if (measured && !isOppositeRest) {
+      if (!isOnRoute && !isRouteWaypoint && !isOppositeRest) {
+        if (measured) {
           rawDetourCandidates.push({
             station: enriched,
             detourKm: estimateDetourKm(

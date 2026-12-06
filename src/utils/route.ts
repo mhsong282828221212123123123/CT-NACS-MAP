@@ -89,13 +89,14 @@ export function buildRouteIndex(path: [number, number][]): RouteIndex | null {
 
 /**
  * Computes minimum perpendicular distance (km), cumulative progress (km),
- * and side relative to travel direction ('right' = driving side in KR, 'left' = opposite).
+ * side relative to travel direction ('right' = driving side in KR, 'left' = opposite),
+ * and normalized unit travel vector along the closest route segment.
  */
 export function measureStationOnRoute(
   station: Coordinates,
   routeIndex: RouteIndex,
   maxCheckKm = 30,
-): { offsetKm: number; progressKm: number; side: RouteSide } | null {
+): { offsetKm: number; progressKm: number; side: RouteSide; dirX: number; dirY: number } | null {
   const latMargin = maxCheckKm / KM_PER_DEG_LAT + 0.05;
   const lngMargin = maxCheckKm / (KM_PER_DEG_LAT * Math.max(0.2, routeIndex.cosRefLat)) + 0.05;
 
@@ -116,6 +117,8 @@ export function measureStationOnRoute(
   let bestDistSq = Infinity;
   let bestProgressKm = 0;
   let bestCross = 0;
+  let bestAbx = 0;
+  let bestAby = 0;
 
   let ax = vertices[0].lng * kmPerDegLng;
   let ay = vertices[0].lat * KM_PER_DEG_LAT;
@@ -147,6 +150,8 @@ export function measureStationOnRoute(
       bestDistSq = distSq;
       bestProgressKm = a.cumKm + t * (b.cumKm - a.cumKm);
       bestCross = abx * (py - ay) - aby * (px - ax);
+      bestAbx = abx;
+      bestAby = aby;
     }
 
     ax = bx;
@@ -154,24 +159,82 @@ export function measureStationOnRoute(
   }
 
   const offsetKm = Math.sqrt(bestDistSq);
-  const side: RouteSide = offsetKm <= 0.015 ? 'center' : bestCross < 0 ? 'right' : 'left';
+  const side: RouteSide = offsetKm <= 0.008 ? 'center' : bestCross < 0 ? 'right' : 'left';
+  const dirLen = Math.hypot(bestAbx, bestAby);
+  const dirX = dirLen > 1e-9 ? bestAbx / dirLen : 0;
+  const dirY = dirLen > 1e-9 ? bestAby / dirLen : 0;
 
   return {
     offsetKm,
     progressKm: bestProgressKm,
     side,
+    dirX,
+    dirY,
   };
 }
 
+export interface RestAreaCheckTarget {
+  statId?: string;
+  statNm: string;
+  addr?: string;
+}
+
+const KNOWN_ONE_WAY_HIGHWAY_STATION_IDS = new Set([
+  'SC-10830', // 평창휴게소 (인천방향) · 63 Tapgeori-gil
+  'SC-11453', // 파주 자유로휴게소 (문산방향) · 2210 Jayu-ro
+  'SC-6123', // 고양 행주 자유제일주유소 (서울방향) · 487 Jayu-ro
+]);
+
+const BIDIRECTIONAL_SHARED_PLAZA_RE = /행담도|276\s*Seohaean\s*Expressway/i;
+const HIGHWAY_REST_AREA_RE =
+  /휴게소|졸음쉼터|Rest\s*Area|Service\s*Area|Expressway|고속도로|Jayu-?ro|자유로|Tapgeori-gil/i;
+
 /**
  * Excludes highway rest areas situated on the opposite-direction carriageway
- * (left side in right-hand traffic Korea), while keeping bidirectional integrated plazas.
+ * (left side in right-hand traffic Korea, or directional stalls on one-sided plazas),
+ * while keeping bidirectional shared plazas such as Haengdamdo.
  */
-export function isOppositeDirectionRestArea(stationName: string, side: RouteSide): boolean {
+export function isOppositeDirectionRestArea(
+  station: string | RestAreaCheckTarget,
+  side: RouteSide,
+  travelDir?: { dirX: number; dirY: number },
+): boolean {
+  const target: RestAreaCheckTarget =
+    typeof station === 'string' ? { statNm: station } : station;
+  const text = `${target.statNm} ${target.addr ?? ''}`;
+
+  // Shared bidirectional plaza accessible from both directions (e.g. Haengdamdo).
+  if (target.statId === 'SC-6058' || BIDIRECTIONAL_SHARED_PLAZA_RE.test(text)) {
+    return false;
+  }
+
+  // One-sided integrated rest areas with separate directional parking lots
+  // on East-West expressways: use travel heading (dirX > 0 East, dirX < 0 West).
+  if (/덕평|Deokpyeong/i.test(text)) {
+    if (/강릉|Gangneung/i.test(text)) {
+      return Boolean(travelDir && travelDir.dirX < -0.15);
+    }
+    if (/인천|Incheon/i.test(text)) {
+      return Boolean(travelDir && travelDir.dirX > 0.15);
+    }
+    return false;
+  }
+
+  if (/내린천|Naerincheon/i.test(text)) {
+    if (/양양|Yangyang/i.test(text)) {
+      return Boolean(travelDir && travelDir.dirX < -0.15);
+    }
+    if (/서울|Seoul/i.test(text)) {
+      return Boolean(travelDir && travelDir.dirX > 0.15);
+    }
+    return false;
+  }
+
   if (side !== 'left') return false;
-  if (!/휴게소|Rest Area/i.test(stationName)) return false;
-  if (/덕평|Deokpyeong|내린천/i.test(stationName)) return false;
-  return true;
+  if (target.statId && KNOWN_ONE_WAY_HIGHWAY_STATION_IDS.has(target.statId)) {
+    return true;
+  }
+  return HIGHWAY_REST_AREA_RE.test(text);
 }
 
 function findVertexAtKm(vertices: RouteVertex[], targetKm: number): RouteVertex {
