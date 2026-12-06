@@ -29,6 +29,7 @@ import type {
   RouteOption,
   RoutePoint,
   RouteRecommendation,
+  RouteSection,
   RouteSummary,
 } from './types';
 import {
@@ -43,6 +44,7 @@ import {
   type RouteIndex,
   buildRouteIndex,
   estimateDetourKm,
+  isHighwayRestAreaStation,
   isOppositeDirectionRestArea,
   measureStationOnRoute,
   parseSharedRouteFromSearch,
@@ -618,7 +620,10 @@ export function App() {
   }, [installPromptEvent, isIosSafari]);
 
   const routeIndex = useMemo(
-    () => (activeRoute ? buildRouteIndex(activeRoute.path) : null),
+    () =>
+      activeRoute
+        ? buildRouteIndex(activeRoute.path, activeRoute.sections, activeRoute.controlledRanges)
+        : null,
     [activeRoute],
   );
 
@@ -666,15 +671,22 @@ export function App() {
 
       const isRouteWaypoint = waypointStatIds.has(st.statId);
       const measured = measureStationOnRoute({ lat: st.lat, lng: st.lng }, routeIndex, maxCheckKm);
+      const restTarget = { statId: st.statId, statNm: st.statNm, addr: st.addr };
       const isOppositeRest = measured
-        ? isOppositeDirectionRestArea(
-            { statId: st.statId, statNm: st.statNm, addr: st.addr },
-            measured.side,
-            { dirX: measured.dirX, dirY: measured.dirY },
-          )
+        ? isOppositeDirectionRestArea(restTarget, measured.side, {
+            dirX: measured.dirX,
+            dirY: measured.dirY,
+          })
         : false;
+      const blockedByControlledRoad = Boolean(
+        measured && measured.onControlledRoad && !isHighwayRestAreaStation(restTarget),
+      );
       const isOnRoute = Boolean(
-        isRouteWaypoint || (measured && measured.offsetKm <= ON_ROUTE_MAX_KM && !isOppositeRest),
+        isRouteWaypoint ||
+          (measured &&
+            measured.offsetKm <= ON_ROUTE_MAX_KM &&
+            !isOppositeRest &&
+            !blockedByControlledRoad),
       );
 
       if (isOnRoute) {
@@ -906,6 +918,8 @@ export function App() {
           option?: RouteOption;
           summary?: RouteSummary;
           path?: [number, number][];
+          sections?: RouteSection[];
+          controlledRanges?: [number, number][];
         };
 
         if (routeReqSeqRef.current !== seq) return;
@@ -923,6 +937,10 @@ export function App() {
           waypoints,
           summary: payload.summary,
           path: payload.path,
+          sections: Array.isArray(payload.sections) ? payload.sections : [],
+          controlledRanges: Array.isArray(payload.controlledRanges)
+            ? payload.controlledRanges
+            : [],
         });
         setShowRecsManually(false);
         setMobileOnRouteCollapsed(false);
@@ -1305,7 +1323,11 @@ export function App() {
 
     const seq = ++recReqSeqRef.current;
     setRecLoading(true);
-    const curIndex = buildRouteIndex(activeRoute.path);
+    const curIndex = buildRouteIndex(
+      activeRoute.path,
+      activeRoute.sections,
+      activeRoute.controlledRanges,
+    );
 
     Promise.allSettled(
       topCandidates.map(async ({ station, detourKm }): Promise<RouteRecommendation> => {
@@ -1340,6 +1362,8 @@ export function App() {
             option?: RouteOption;
             summary?: RouteSummary;
             path?: [number, number][];
+            sections?: RouteSection[];
+            controlledRanges?: [number, number][];
           };
           if (!res.ok || !payload.ok || !payload.summary || !Array.isArray(payload.path)) {
             return {
@@ -1362,6 +1386,10 @@ export function App() {
               waypoints: candidateWaypoints,
               summary: payload.summary,
               path: payload.path,
+              sections: Array.isArray(payload.sections) ? payload.sections : [],
+              controlledRanges: Array.isArray(payload.controlledRanges)
+                ? payload.controlledRanges
+                : [],
             },
           };
         } catch {

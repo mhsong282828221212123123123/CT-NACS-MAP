@@ -73,12 +73,20 @@ export interface RouteSummary {
   bbox?: [[number, number], [number, number]];
 }
 
+export interface RouteSection {
+  pointIndex: number;
+  pointCount: number;
+  name: string;
+}
+
 export interface ActiveRoute {
   option: RouteOption;
   start: RoutePoint;
   goal: RoutePoint;
   waypoints: RoutePoint[];
   path: [number, number][];
+  sections?: RouteSection[];
+  controlledRanges?: [number, number][];
   summary: RouteSummary;
 }
 

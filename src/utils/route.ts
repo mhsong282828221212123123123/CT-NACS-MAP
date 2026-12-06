@@ -1,4 +1,11 @@
-import type { ActiveRoute, Coordinates, NacsStationWithDistance, RouteOption, RoutePoint } from '../types';
+import type {
+  ActiveRoute,
+  Coordinates,
+  NacsStationWithDistance,
+  RouteOption,
+  RoutePoint,
+  RouteSection,
+} from '../types';
 import { calcDistanceKm, isTeslaStation } from './geo';
 
 export const ON_ROUTE_MAX_KM = 0.3;
@@ -10,10 +17,13 @@ export interface RouteVertex {
   lat: number;
   lng: number;
   cumKm: number;
+  pathIdx: number;
 }
 
 export interface RouteIndex {
   vertices: RouteVertex[];
+  sections: RouteSection[];
+  controlledRanges: [number, number][];
   totalKm: number;
   minLat: number;
   maxLat: number;
@@ -27,9 +37,13 @@ const KM_PER_DEG_LAT = 111.32;
 
 /**
  * Builds a decimated polyline index with cumulative distances along the route
- * so station offset, direction side, and progress checks run quickly in the browser.
+ * so station offset, direction side, road section, and progress checks run quickly in the browser.
  */
-export function buildRouteIndex(path: [number, number][]): RouteIndex | null {
+export function buildRouteIndex(
+  path: [number, number][],
+  sections?: RouteSection[],
+  controlledRanges?: [number, number][],
+): RouteIndex | null {
   if (!Array.isArray(path) || path.length < 2) return null;
 
   const vertices: RouteVertex[] = [];
@@ -57,7 +71,7 @@ export function buildRouteIndex(path: [number, number][]): RouteIndex | null {
     const isLast = i === path.length - 1;
 
     if (!prevKept) {
-      vertices.push({ lat, lng, cumKm: 0 });
+      vertices.push({ lat, lng, cumKm: 0, pathIdx: i });
       prevKept = current;
       continue;
     }
@@ -68,7 +82,7 @@ export function buildRouteIndex(path: [number, number][]): RouteIndex | null {
     }
 
     cumKm += segKm;
-    vertices.push({ lat, lng, cumKm });
+    vertices.push({ lat, lng, cumKm, pathIdx: i });
     prevKept = current;
   }
 
@@ -77,6 +91,8 @@ export function buildRouteIndex(path: [number, number][]): RouteIndex | null {
   const refLatRad = (((minLat + maxLat) / 2) * Math.PI) / 180;
   return {
     vertices,
+    sections: Array.isArray(sections) ? sections : [],
+    controlledRanges: Array.isArray(controlledRanges) ? controlledRanges : [],
     totalKm: vertices[vertices.length - 1].cumKm,
     minLat,
     maxLat,
@@ -87,16 +103,42 @@ export function buildRouteIndex(path: [number, number][]): RouteIndex | null {
   };
 }
 
+function findRoadNameForPathIndex(sections: RouteSection[], pathIdx: number): string | null {
+  for (const sec of sections) {
+    if (pathIdx >= sec.pointIndex && pathIdx < sec.pointIndex + sec.pointCount) {
+      return sec.name || null;
+    }
+  }
+  return null;
+}
+
+function isPathIndexInRanges(ranges: [number, number][], pathIdx: number): boolean {
+  for (const [start, end] of ranges) {
+    if (pathIdx >= start && pathIdx <= end) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Computes minimum perpendicular distance (km), cumulative progress (km),
  * side relative to travel direction ('right' = driving side in KR, 'left' = opposite),
- * and normalized unit travel vector along the closest route segment.
+ * normalized unit travel vector, enclosing road section name, and controlled-access flag.
  */
 export function measureStationOnRoute(
   station: Coordinates,
   routeIndex: RouteIndex,
   maxCheckKm = 30,
-): { offsetKm: number; progressKm: number; side: RouteSide; dirX: number; dirY: number } | null {
+): {
+  offsetKm: number;
+  progressKm: number;
+  side: RouteSide;
+  dirX: number;
+  dirY: number;
+  roadName: string | null;
+  onControlledRoad: boolean;
+} | null {
   const latMargin = maxCheckKm / KM_PER_DEG_LAT + 0.05;
   const lngMargin = maxCheckKm / (KM_PER_DEG_LAT * Math.max(0.2, routeIndex.cosRefLat)) + 0.05;
 
@@ -119,6 +161,7 @@ export function measureStationOnRoute(
   let bestCross = 0;
   let bestAbx = 0;
   let bestAby = 0;
+  let bestPathIdx = 0;
 
   let ax = vertices[0].lng * kmPerDegLng;
   let ay = vertices[0].lat * KM_PER_DEG_LAT;
@@ -152,6 +195,7 @@ export function measureStationOnRoute(
       bestCross = abx * (py - ay) - aby * (px - ax);
       bestAbx = abx;
       bestAby = aby;
+      bestPathIdx = Math.round(a.pathIdx + t * (b.pathIdx - a.pathIdx));
     }
 
     ax = bx;
@@ -163,6 +207,10 @@ export function measureStationOnRoute(
   const dirLen = Math.hypot(bestAbx, bestAby);
   const dirX = dirLen > 1e-9 ? bestAbx / dirLen : 0;
   const dirY = dirLen > 1e-9 ? bestAby / dirLen : 0;
+  const roadName = findRoadNameForPathIndex(routeIndex.sections, bestPathIdx);
+  const onControlledRoad =
+    isPathIndexInRanges(routeIndex.controlledRanges, bestPathIdx) ||
+    isControlledAccessRoad(roadName);
 
   return {
     offsetKm,
@@ -170,6 +218,8 @@ export function measureStationOnRoute(
     side,
     dirX,
     dirY,
+    roadName,
+    onControlledRoad,
   };
 }
 
@@ -235,6 +285,27 @@ export function isOppositeDirectionRestArea(
     return true;
   }
   return HIGHWAY_REST_AREA_RE.test(text);
+}
+
+const CONTROLLED_ACCESS_ROAD_RE =
+  /고속도로|고속국도|도시고속|고속화|외곽순환|제\d+순환|내부순환|강남순환|자유로|올림픽대로|강변북로|강북강변|동부간선|서부간선|북부간선|경부간선|분당수서|분당내곡|용인서울|제2경인|제3경인|우면산로/i;
+
+export function isControlledAccessRoad(roadName: string | null | undefined): boolean {
+  if (!roadName) return false;
+  return CONTROLLED_ACCESS_ROAD_RE.test(roadName);
+}
+
+export function isHighwayRestAreaStation(station: string | RestAreaCheckTarget): boolean {
+  const target: RestAreaCheckTarget =
+    typeof station === 'string' ? { statNm: station } : station;
+  const text = `${target.statNm} ${target.addr ?? ''}`;
+  if (
+    target.statId === 'SC-6058' ||
+    (target.statId && KNOWN_ONE_WAY_HIGHWAY_STATION_IDS.has(target.statId))
+  ) {
+    return true;
+  }
+  return BIDIRECTIONAL_SHARED_PLAZA_RE.test(text) || HIGHWAY_REST_AREA_RE.test(text);
 }
 
 function findVertexAtKm(vertices: RouteVertex[], targetKm: number): RouteVertex {

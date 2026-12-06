@@ -19,6 +19,30 @@ const STATION_CACHE_TTL_SECONDS = 30;
 const ROUTE_CACHE_TTL_SECONDS = 60;
 const GEOCODE_CACHE_TTL_SECONDS = 300;
 const ALLOWED_ROUTE_OPTIONS = new Set(['traoptimal', 'trafast', 'traavoidtoll']);
+const CONTROLLED_ACCESS_ROAD_RE =
+  /고속도로|고속국도|도시고속|고속화|외곽순환|제\d+순환|내부순환|강남순환|자유로|올림픽대로|강변북로|강북강변|동부간선|서부간선|북부간선|경부간선|분당수서|분당내곡|용인서울|제2경인|제3경인|우면산로/i;
+const HIGHWAY_ENTER_GUIDE_TYPES = new Set([50, 52, 57, 59, 66, 68]);
+const HIGHWAY_EXIT_GUIDE_TYPES = new Set([51, 53, 58, 60, 67, 69]);
+const HIGHWAY_ENTER_INSTR_RE =
+  /(고속도로|도시고속|고속화도로|외곽순환|제\d+순환|내부순환|강남순환|자유로|올림픽대로|강변북로|동부간선|서부간선|북부간선|분당수서|분당내곡|용인서울).*진입/i;
+const HIGHWAY_EXIT_INSTR_RE =
+  /(고속도로|도시고속|고속화도로|외곽순환|제\d+순환|내부순환|강남순환|자유로|올림픽대로|강변북로|동부간선|서부간선|북부간선|분당수서|분당내곡|용인서울).*(진출|출구)|나들목|IC\s*에서.*(방면|출구|진출)/i;
+
+function mergeRanges(ranges) {
+  if (!Array.isArray(ranges) || ranges.length === 0) return [];
+  const sorted = [...ranges].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const merged = [[sorted[0][0], sorted[0][1]]];
+  for (let i = 1; i < sorted.length; i++) {
+    const [start, end] = sorted[i];
+    const last = merged[merged.length - 1];
+    if (start <= last[1] + 1) {
+      if (end > last[1]) last[1] = end;
+    } else {
+      merged.push([start, end]);
+    }
+  }
+  return merged;
+}
 
 function normalizeText(value) {
   if (value === null || value === undefined) return '';
@@ -685,7 +709,7 @@ export default {
         }
 
         return fetchJsonFromCacheOrOrigin(
-          `https://cache.ct-nacs-status.local/v1/route?${cacheParams.toString()}`,
+          `https://cache.ct-nacs-status.local/v3/route?${cacheParams.toString()}`,
           ROUTE_CACHE_TTL_SECONDS,
           request,
           env,
@@ -742,13 +766,97 @@ export default {
 
             const rawSummary = candidate.summary ?? {};
             const path = [];
-            for (const pt of candidate.path) {
-              if (!Array.isArray(pt) || pt.length < 2) continue;
+            const indexMap = [];
+            for (let i = 0; i < candidate.path.length; i++) {
+              const pt = candidate.path[i];
+              if (!Array.isArray(pt) || pt.length < 2) {
+                indexMap.push(-1);
+                continue;
+              }
               const lng = Number(pt[0]);
               const lat = Number(pt[1]);
-              if (!Number.isFinite(lng) || !Number.isFinite(lat)) continue;
+              if (!Number.isFinite(lng) || !Number.isFinite(lat)) {
+                indexMap.push(-1);
+                continue;
+              }
+              indexMap.push(path.length);
               path.push([Number(lng.toFixed(5)), Number(lat.toFixed(5))]);
             }
+
+            const sections = [];
+            if (Array.isArray(candidate.section)) {
+              for (const sec of candidate.section) {
+                const rawStart = Number(sec?.pointIndex);
+                const rawCount = Number(sec?.pointCount);
+                const name = normalizeText(sec?.name);
+                if (
+                  !Number.isInteger(rawStart) ||
+                  !Number.isInteger(rawCount) ||
+                  rawCount <= 0 ||
+                  !name
+                ) {
+                  continue;
+                }
+                const clampedStart = Math.max(0, Math.min(rawStart, indexMap.length - 1));
+                const clampedEnd = Math.max(
+                  clampedStart,
+                  Math.min(rawStart + rawCount - 1, indexMap.length - 1),
+                );
+                const mappedStart = indexMap[clampedStart];
+                const mappedEnd = indexMap[clampedEnd];
+                if (mappedStart >= 0 && mappedEnd >= mappedStart) {
+                  sections.push({
+                    pointIndex: mappedStart,
+                    pointCount: mappedEnd - mappedStart + 1,
+                    name,
+                  });
+                }
+              }
+            }
+
+            const rawControlled = [];
+            for (const sec of sections) {
+              if (CONTROLLED_ACCESS_ROAD_RE.test(sec.name)) {
+                rawControlled.push([sec.pointIndex, sec.pointIndex + sec.pointCount - 1]);
+              }
+            }
+
+            if (Array.isArray(candidate.guide) && path.length > 0) {
+              let enterIdx = -1;
+              for (const g of candidate.guide) {
+                const rawIdx = Number(g?.pointIndex);
+                if (!Number.isInteger(rawIdx) || indexMap.length === 0) continue;
+                const clamped = Math.max(0, Math.min(rawIdx, indexMap.length - 1));
+                const mappedIdx = indexMap[clamped];
+                if (mappedIdx < 0) continue;
+
+                const gType = Number(g?.type);
+                const instr = normalizeText(g?.instructions);
+                const isEnter =
+                  HIGHWAY_ENTER_GUIDE_TYPES.has(gType) ||
+                  (HIGHWAY_ENTER_INSTR_RE.test(instr) && !/출구|진출/i.test(instr));
+                const isExit =
+                  !isEnter &&
+                  (HIGHWAY_EXIT_GUIDE_TYPES.has(gType) ||
+                    (HIGHWAY_EXIT_INSTR_RE.test(instr) && !/진입|분기점|JC/i.test(instr)));
+
+                if (isEnter) {
+                  if (enterIdx < 0) {
+                    enterIdx = mappedIdx;
+                  }
+                } else if (isExit) {
+                  if (enterIdx >= 0 && mappedIdx >= enterIdx) {
+                    rawControlled.push([enterIdx, mappedIdx]);
+                  }
+                  enterIdx = -1;
+                }
+              }
+              if (enterIdx >= 0) {
+                rawControlled.push([enterIdx, path.length - 1]);
+              }
+            }
+
+            const controlledRanges = mergeRanges(rawControlled);
 
             return {
               ok: true,
@@ -762,6 +870,8 @@ export default {
                   bbox: Array.isArray(rawSummary.bbox) ? rawSummary.bbox : undefined,
                 },
                 path,
+                sections,
+                controlledRanges,
               },
             };
           },
