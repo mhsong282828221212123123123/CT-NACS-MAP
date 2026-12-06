@@ -30,6 +30,7 @@ import {
   buildKakaoRouteAppUrl,
   buildNaverRouteAppUrl,
   buildShareableRouteUrl,
+  calculateEvTollFare,
   formatDeltaDistanceM,
   formatDeltaDurationMs,
   formatDurationMs,
@@ -472,7 +473,8 @@ export function RoutePanel({
 
   const distanceText = activeRoute ? formatRouteDistanceM(activeRoute.summary.distance) : '';
   const durationText = activeRoute ? formatDurationMs(activeRoute.summary.duration) : '';
-  const tollText = activeRoute ? formatWon(activeRoute.summary.tollFare) : '';
+  const evToll = activeRoute ? calculateEvTollFare(activeRoute.summary.tollFare) : null;
+  const tollText = evToll ? formatWon(evToll.discountedFare) : '';
   const showRecSection = Boolean(activeRoute && (onRouteCount === 0 || showRecsManually));
 
   return (
@@ -645,7 +647,15 @@ export function RoutePanel({
           <div className="route-summary-metrics">
             <strong>총 {distanceText}</strong>
             <span>· 약 {durationText}</span>
-            <span>· 통행료 {tollText}</span>
+            {evToll && evToll.baseFare > 0 && evToll.discountPct > 0 ? (
+              <span
+                title={`일반 통행료 ${formatWon(evToll.baseFare)} · ${evToll.year}년 전기차 ${evToll.discountPct}% 할인 반영`}
+              >
+                · 통행료 {tollText} (EV {evToll.discountPct}%↓)
+              </span>
+            ) : (
+              <span>· 통행료 {tollText}</span>
+            )}
             <span className={`route-matched-badge ${onRouteCount === 0 ? 'is-empty' : ''}`}>
               경로상 {onRouteCount}곳
             </span>

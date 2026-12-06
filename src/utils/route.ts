@@ -376,6 +376,56 @@ export function formatWon(won: number): string {
   return `${Math.round(won).toLocaleString('ko-KR')}원`;
 }
 
+function getKstYear(date: Date = new Date()): number {
+  try {
+    const formatted = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Asia/Seoul',
+      year: 'numeric',
+    }).format(date);
+    const parsed = Number(formatted);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  } catch {
+    // Fallback to local year below.
+  }
+  return date.getFullYear();
+}
+
+export function getEvTollDiscountPct(date: Date = new Date()): number {
+  const year = getKstYear(date);
+  if (year === 2025) return 40;
+  if (year === 2026) return 30;
+  if (year === 2027) return 20;
+  return 0;
+}
+
+export interface EvTollFareResult {
+  baseFare: number;
+  discountedFare: number;
+  discountPct: number;
+  year: number;
+}
+
+/**
+ * Applies South Korea's EV highway toll discount schedule (40% in 2025, 30% in 2026,
+ * 20% in 2027, 0% from 2028+) with standard 10-won rounding.
+ */
+export function calculateEvTollFare(
+  baseTollFare: number,
+  date: Date = new Date(),
+): EvTollFareResult {
+  const year = getKstYear(date);
+  const discountPct = getEvTollDiscountPct(date);
+  if (!Number.isFinite(baseTollFare) || baseTollFare <= 0) {
+    return { baseFare: 0, discountedFare: 0, discountPct, year };
+  }
+  const baseFare = Math.round(baseTollFare);
+  const discountedFare =
+    discountPct > 0
+      ? Math.round(((baseFare * (100 - discountPct)) / 100) / 10) * 10
+      : baseFare;
+  return { baseFare, discountedFare, discountPct, year };
+}
+
 const NAVER_APP_NAME = 'mhsong282828221212123123123.github.io';
 
 function encodeQueryPairs(pairs: Array<[string, string]>): string {
