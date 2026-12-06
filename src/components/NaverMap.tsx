@@ -547,6 +547,8 @@ export function NaverMap({
     });
   }, [sdkStatus, userLocation]);
 
+  const hasActiveRoute = Boolean(activeRoute);
+
   useEffect(() => {
     if (sdkStatus !== 'ready' || !mapRef.current || !window.naver?.maps) return;
     const { maps } = window.naver;
@@ -559,8 +561,9 @@ export function NaverMap({
     stationMarkersRef.current = [];
 
     const selectedId = selectedStation?.statId ?? null;
-    const dotMaxZoom = isCompactViewport ? 9 : 8;
-    const compactMaxZoom = 11;
+    const zoomShift = hasActiveRoute ? 2 : 0;
+    const dotMaxZoom = (isCompactViewport ? 9 : 8) - zoomShift;
+    const compactMaxZoom = 11 - zoomShift;
 
     const nextMarkers = stations.map((station) => {
       const isSelected = station.statId === selectedId;
@@ -611,7 +614,7 @@ export function NaverMap({
     });
 
     stationMarkersRef.current = nextMarkers;
-  }, [sdkStatus, stations, selectedStation, recommendedOnRouteStationId, mapZoom, isCompactViewport]);
+  }, [sdkStatus, stations, selectedStation, recommendedOnRouteStationId, mapZoom, isCompactViewport, hasActiveRoute]);
 
   useEffect(() => {
     if (sdkStatus !== 'ready' || !mapRef.current || !window.naver?.maps) return;
