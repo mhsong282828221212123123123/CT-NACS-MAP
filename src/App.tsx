@@ -18,6 +18,7 @@ import { NaverMap } from './components/NaverMap';
 import { RoutePanel } from './components/RoutePanel';
 import { StationDetail } from './components/StationDetail';
 import { TeslaEmblem } from './components/TeslaEmblem';
+import { TeslaLinkModal } from './components/TeslaLinkModal';
 import type {
   ActiveRoute,
   Coordinates,
@@ -31,6 +32,7 @@ import type {
   RouteRecommendation,
   RouteSection,
   RouteSummary,
+  VehicleChargeState,
 } from './types';
 import {
   calcDistanceKm,
@@ -44,6 +46,7 @@ import {
   type RouteIndex,
   buildRouteIndex,
   estimateDetourKm,
+  evaluateRangeBasedRecommendation,
   isHighwayRestAreaStation,
   isOppositeDirectionRestArea,
   measureStationOnRoute,
@@ -256,6 +259,53 @@ function insertWaypointInOrder(
   return withOrder.map((item) => item.wp);
 }
 
+const VEHICLE_STATE_STORAGE_KEY = 'ct_nacs_vehicle_state_v1';
+const TESLA_SESSION_STORAGE_KEY = 'ct_nacs_tesla_session_v1';
+
+const DEFAULT_VEHICLE_STATE: VehicleChargeState = {
+  enabled: false,
+  source: 'manual',
+  batteryLevel: 60,
+  estRangeKm: 240,
+  reserveKm: 45,
+};
+
+function loadStoredVehicleState(): VehicleChargeState {
+  if (typeof window === 'undefined') return DEFAULT_VEHICLE_STATE;
+  try {
+    const raw = window.localStorage.getItem(VEHICLE_STATE_STORAGE_KEY);
+    if (!raw) return DEFAULT_VEHICLE_STATE;
+    const parsed = JSON.parse(raw) as Partial<VehicleChargeState>;
+    return {
+      ...DEFAULT_VEHICLE_STATE,
+      ...parsed,
+      enabled: Boolean(parsed.enabled),
+      source: parsed.source === 'tesla' ? 'tesla' : 'manual',
+      batteryLevel: Number.isFinite(Number(parsed.batteryLevel))
+        ? Number(parsed.batteryLevel)
+        : DEFAULT_VEHICLE_STATE.batteryLevel,
+      estRangeKm: Number.isFinite(Number(parsed.estRangeKm))
+        ? Number(parsed.estRangeKm)
+        : DEFAULT_VEHICLE_STATE.estRangeKm,
+      reserveKm: Number.isFinite(Number(parsed.reserveKm))
+        ? Number(parsed.reserveKm)
+        : DEFAULT_VEHICLE_STATE.reserveKm,
+    };
+  } catch {
+    return DEFAULT_VEHICLE_STATE;
+  }
+}
+
+function loadStoredTeslaSession(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(TESLA_SESSION_STORAGE_KEY);
+    return raw && raw.trim() ? raw.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
 export function App() {
   const [dataset, setDataset] = useState<NacsDataset | null>(null);
   const [dataError, setDataError] = useState<string | null>(null);
@@ -383,6 +433,52 @@ export function App() {
     label: string;
     loadingLabel: boolean;
   } | null>(null);
+  const [showTeslaModal, setShowTeslaModal] = useState(false);
+  const [teslaOAuthNotice, setTeslaOAuthNotice] = useState<string | null>(null);
+  const [teslaSessionId, setTeslaSessionId] = useState<string | null>(() =>
+    loadStoredTeslaSession(),
+  );
+  const [vehicleState, setVehicleState] = useState<VehicleChargeState>(() =>
+    loadStoredVehicleState(),
+  );
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(VEHICLE_STATE_STORAGE_KEY, JSON.stringify(vehicleState));
+    } catch {
+      // Ignore storage errors.
+    }
+  }, [vehicleState]);
+
+  useEffect(() => {
+    try {
+      if (teslaSessionId) {
+        window.localStorage.setItem(TESLA_SESSION_STORAGE_KEY, teslaSessionId);
+      } else {
+        window.localStorage.removeItem(TESLA_SESSION_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage errors.
+    }
+  }, [teslaSessionId]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.location.hash) return;
+    const rawHash = window.location.hash.replace(/^#/, '');
+    if (!rawHash.includes('tesla_session=') && !rawHash.includes('tesla_error=')) return;
+    const hashParams = new URLSearchParams(rawHash);
+    const session = hashParams.get('tesla_session');
+    const oauthErr = hashParams.get('tesla_error');
+    if (session && /^[a-f0-9]{16,128}$/i.test(session)) {
+      setTeslaSessionId(session);
+      setTeslaOAuthNotice(null);
+      setShowTeslaModal(true);
+    } else if (oauthErr) {
+      setTeslaOAuthNotice(`테슬라 연동 실패: ${oauthErr}`);
+      setShowTeslaModal(true);
+    }
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  }, []);
   const routeReqSeqRef = useRef<number>(0);
   const recReqSeqRef = useRef<number>(0);
   const contextGeocodeSeqRef = useRef<number>(0);
@@ -792,13 +888,21 @@ export function App() {
     [activeRoute, stationsWithDistance],
   );
 
-  const recommendedOnRouteStationId = useMemo(
+  const rangeAdvice = useMemo(
     () =>
-      activeRoute && routeIndex
-        ? pickRecommendedOnRouteStation(onRouteStations, routeIndex.totalKm)
+      activeRoute && routeIndex && vehicleState.enabled
+        ? evaluateRangeBasedRecommendation(onRouteStations, routeIndex.totalKm, vehicleState)
         : null,
-    [activeRoute, routeIndex, onRouteStations],
+    [activeRoute, routeIndex, onRouteStations, vehicleState],
   );
+
+  const recommendedOnRouteStationId = useMemo(() => {
+    if (!activeRoute || !routeIndex) return null;
+    if (rangeAdvice?.active) {
+      return rangeAdvice.recommendedStationId;
+    }
+    return pickRecommendedOnRouteStation(onRouteStations, routeIndex.totalKm);
+  }, [activeRoute, routeIndex, onRouteStations, rangeAdvice]);
 
   const refreshSingleStation = useCallback((statId: string) => {
     const seq = ++stationReqSeqRef.current;
@@ -1488,13 +1592,22 @@ export function App() {
       )}
       <header className="top-bar">
         <div className="brand">
-          <img
-            src={`${import.meta.env.BASE_URL}icon-192.png?v=2`}
-            alt="CT-NACS-MAP 아이콘"
-            className="brand-icon-img"
-            width={34}
-            height={34}
-          />
+          <button
+            type="button"
+            className="brand-icon-btn"
+            onClick={() => setShowTeslaModal(true)}
+            aria-label="테슬라 차량 연동 설정 열기"
+            title="테슬라 차량 연동 (실험실)"
+          >
+            <img
+              src={`${import.meta.env.BASE_URL}icon-192.png?v=2`}
+              alt="CT-NACS-MAP 아이콘"
+              className="brand-icon-img"
+              width={34}
+              height={34}
+            />
+            {vehicleState.enabled && <span className="brand-link-dot" aria-hidden="true" />}
+          </button>
           <div>
             <div className="brand-title-row">
               <h1>CT-NACS-MAP</h1>
@@ -1814,6 +1927,7 @@ export function App() {
               recommendations={recommendations}
               recLoading={recLoading}
               showRecsManually={showRecsManually}
+              rangeAdvice={rangeAdvice}
               pickTarget={pickTarget}
               userLocation={userLocation}
               stations={dataset?.stations ?? []}
@@ -2216,6 +2330,21 @@ export function App() {
             </ul>
           </div>
         </div>
+      )}
+
+      {showTeslaModal && (
+        <TeslaLinkModal
+          apiBase={STATUS_API_BASE}
+          vehicleState={vehicleState}
+          teslaSessionId={teslaSessionId}
+          oauthNotice={teslaOAuthNotice}
+          onChangeVehicleState={setVehicleState}
+          onClearSession={() => setTeslaSessionId(null)}
+          onClose={() => {
+            setShowTeslaModal(false);
+            setTeslaOAuthNotice(null);
+          }}
+        />
       )}
     </div>
   );

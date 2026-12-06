@@ -176,8 +176,8 @@ function getCorsHeaders(request, env) {
     origin && ((allowedOrigin && origin === allowedOrigin) || isLocal) ? origin : '';
 
   const headers = {
-    'Access-Control-Allow-Methods': 'GET, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, X-Tesla-Session',
     Vary: 'Origin',
   };
   if (matched) {
@@ -615,18 +615,182 @@ async function fetchNcpJson(url, ncpHeaders) {
   return { res, text, data };
 }
 
+const TESLA_AUTH_URL = 'https://auth.tesla.com/oauth2/v3/authorize';
+const TESLA_TOKEN_URL = 'https://fleet-auth.prd.vn.cloud.tesla.com/oauth2/v3/token';
+const TESLA_DEFAULT_API_BASE = 'https://fleet-api.prd.na.vn.cloud.tesla.com';
+const TESLA_SCOPE = 'openid offline_access vehicle_device_data';
+const TESLA_STATE_PREFIX = 'tesla_oauth_state:';
+const TESLA_SESSION_PREFIX = 'tesla_session:';
+const TESLA_STATE_TTL_SECONDS = 600;
+const TESLA_SESSION_TTL_SECONDS = 2592000;
+const MILE_TO_KM = 1.60934;
+
+function randomHex(byteLength = 24) {
+  const bytes = new Uint8Array(byteLength);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function getTeslaConfig(env, requestUrl) {
+  const clientId = (env.TESLA_CLIENT_ID ?? '').trim();
+  const clientSecret = (env.TESLA_CLIENT_SECRET ?? '').trim();
+  const publicKeyPem = (env.TESLA_PUBLIC_KEY_PEM ?? '').trim();
+  const redirectUri =
+    (env.TESLA_REDIRECT_URI ?? '').trim() || `${requestUrl.origin}/tesla/callback`;
+  const appRedirectUrl =
+    (env.TESLA_APP_REDIRECT_URL ?? '').trim() ||
+    'https://mhsong282828221212123123123.github.io/CT-NACS-MAP/';
+  return {
+    clientId,
+    clientSecret,
+    publicKeyPem,
+    redirectUri,
+    appRedirectUrl,
+    configured: Boolean(clientId && clientSecret),
+    publicKeyConfigured: Boolean(publicKeyPem),
+  };
+}
+
+function isAllowedReturnUrl(rawUrl, env) {
+  if (!rawUrl) return false;
+  try {
+    const parsed = new URL(rawUrl);
+    const allowedOrigin = (env.ALLOWED_ORIGIN ?? '').trim();
+    if (allowedOrigin && parsed.origin === allowedOrigin) return true;
+    return /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(parsed.origin);
+  } catch {
+    return false;
+  }
+}
+
+function appendHashParam(baseUrl, key, value) {
+  const cleanBase = String(baseUrl).split('#')[0];
+  return `${cleanBase}#${encodeURIComponent(key)}=${encodeURIComponent(value)}`;
+}
+
+async function loadValidTeslaSession(env, sessionId, requestUrl) {
+  if (!sessionId || !env.STATUS_KV || !/^[a-f0-9]{16,128}$/i.test(sessionId)) {
+    return null;
+  }
+  const session = await env.STATUS_KV.get(`${TESLA_SESSION_PREFIX}${sessionId}`, { type: 'json' });
+  if (!session || !session.accessToken) return null;
+
+  const expiresAt = Number(session.expiresAt ?? 0);
+  if (Number.isFinite(expiresAt) && Date.now() < expiresAt - 60000) {
+    return session;
+  }
+
+  const { clientId, configured } = getTeslaConfig(env, requestUrl);
+  if (!session.refreshToken || !configured || !clientId) {
+    return Date.now() < expiresAt ? session : null;
+  }
+
+  try {
+    const body = new URLSearchParams({
+      grant_type: 'refresh_token',
+      client_id: clientId,
+      refresh_token: session.refreshToken,
+    });
+    const res = await fetch(TESLA_TOKEN_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        Accept: 'application/json',
+      },
+      body: body.toString(),
+      signal: AbortSignal.timeout(12000),
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data?.access_token) {
+      return null;
+    }
+    const expiresInSec = Math.max(60, Number(data.expires_in ?? 28800));
+    const updated = {
+      accessToken: data.access_token,
+      refreshToken: data.refresh_token || session.refreshToken,
+      expiresAt: Date.now() + expiresInSec * 1000,
+      apiBase: session.apiBase || TESLA_DEFAULT_API_BASE,
+    };
+    await env.STATUS_KV.put(`${TESLA_SESSION_PREFIX}${sessionId}`, JSON.stringify(updated), {
+      expirationTtl: TESLA_SESSION_TTL_SECONDS,
+    });
+    return updated;
+  } catch {
+    return null;
+  }
+}
+
+async function teslaApiFetch(session, env, sessionId, apiPath, init = {}) {
+  const baseUrl = session.apiBase || TESLA_DEFAULT_API_BASE;
+  const doCall = async (host) => {
+    const res = await fetch(`${host}${apiPath}`, {
+      ...init,
+      headers: {
+        Authorization: `Bearer ${session.accessToken}`,
+        Accept: 'application/json',
+        ...(init.headers || {}),
+      },
+      signal: AbortSignal.timeout(15000),
+    });
+    const text = await res.text();
+    let data = null;
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = null;
+    }
+    return { res, text, data, host };
+  };
+
+  let result = await doCall(baseUrl);
+  if (result.res.status === 421) {
+    const regionCall = await doCall(baseUrl === TESLA_DEFAULT_API_BASE ? 'https://fleet-api.prd.eu.vn.cloud.tesla.com' : TESLA_DEFAULT_API_BASE);
+    const regionHost = regionCall.data?.response?.fleet_api_base_url || result.data?.response?.fleet_api_base_url;
+    let nextHost = '';
+    if (typeof regionHost === 'string' && /^https:\/\/fleet-api\.prd\.[a-z0-9.-]+\.cloud\.tesla\.com$/i.test(regionHost.trim())) {
+      nextHost = regionHost.trim();
+    } else {
+      const userRegionRes = await fetch(`${baseUrl}/api/1/users/region`, {
+        headers: {
+          Authorization: `Bearer ${session.accessToken}`,
+          Accept: 'application/json',
+        },
+        signal: AbortSignal.timeout(10000),
+      }).catch(() => null);
+      const userRegionJson = userRegionRes ? await userRegionRes.json().catch(() => null) : null;
+      const candidateHost = userRegionJson?.response?.fleet_api_base_url;
+      if (typeof candidateHost === 'string' && /^https:\/\/fleet-api\.prd\.[a-z0-9.-]+\.cloud\.tesla\.com$/i.test(candidateHost.trim())) {
+        nextHost = candidateHost.trim();
+      }
+    }
+    if (nextHost && nextHost !== baseUrl) {
+      session.apiBase = nextHost;
+      if (env.STATUS_KV && sessionId) {
+        await env.STATUS_KV.put(`${TESLA_SESSION_PREFIX}${sessionId}`, JSON.stringify(session), {
+          expirationTtl: TESLA_SESSION_TTL_SECONDS,
+        });
+      }
+      result = await doCall(nextHost);
+    }
+  }
+  return result;
+}
+
 export default {
   async fetch(request, env, ctx) {
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: getCorsHeaders(request, env) });
     }
 
-    if (request.method !== 'GET') {
+    if (request.method !== 'GET' && request.method !== 'POST') {
       return jsonResponse({ ok: false, error: 'Method Not Allowed' }, 405, request, env);
     }
 
     try {
       const url = new URL(request.url);
+      if (request.method === 'POST' && url.pathname !== '/tesla/disconnect') {
+        return jsonResponse({ ok: false, error: 'Method Not Allowed' }, 405, request, env);
+      }
       const apiKey = (env.DATA_GO_KR_API_KEY ?? '').trim();
       const ncpHeaders = getNcpHeaders(env);
       const naverSearchHeaders = getNaverSearchHeaders(env);
@@ -1168,6 +1332,286 @@ export default {
             };
           },
         );
+      }
+
+      if (url.pathname === '/.well-known/appspecific/com.tesla.3p.public-key.pem') {
+        const pem = (env.TESLA_PUBLIC_KEY_PEM ?? '').trim();
+        if (!pem) {
+          return new Response('Tesla public key not configured\n', {
+            status: 404,
+            headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' },
+          });
+        }
+        const normalizedPem = `${pem.replace(/\r\n/g, '\n').trimEnd()}\n`;
+        return new Response(normalizedPem, {
+          status: 200,
+          headers: {
+            'Content-Type': 'text/plain; charset=utf-8',
+            'Cache-Control': 'public, max-age=3600',
+          },
+        });
+      }
+
+      if (url.pathname === '/tesla/config') {
+        const cfg = getTeslaConfig(env, url);
+        return jsonResponse(
+          {
+            ok: true,
+            configured: cfg.configured,
+            publicKeyConfigured: cfg.publicKeyConfigured,
+            redirectUri: cfg.redirectUri,
+            publicKeyUrl: `${url.origin}/.well-known/appspecific/com.tesla.3p.public-key.pem`,
+            regionBase: TESLA_DEFAULT_API_BASE,
+          },
+          200,
+          request,
+          env,
+          { 'Cache-Control': 'no-store' },
+        );
+      }
+
+      if (url.pathname === '/tesla/auth-start') {
+        const cfg = getTeslaConfig(env, url);
+        if (!cfg.configured || !env.STATUS_KV) {
+          return jsonResponse(
+            { ok: false, error: 'Tesla Fleet API credentials not configured' },
+            503,
+            request,
+            env,
+            { 'Cache-Control': 'no-store' },
+          );
+        }
+        const rawReturnTo = normalizeText(url.searchParams.get('returnTo'));
+        const returnTo = isAllowedReturnUrl(rawReturnTo, env) ? rawReturnTo : cfg.appRedirectUrl;
+        const state = randomHex(20);
+        await env.STATUS_KV.put(
+          `${TESLA_STATE_PREFIX}${state}`,
+          JSON.stringify({ returnTo }),
+          { expirationTtl: TESLA_STATE_TTL_SECONDS },
+        );
+        const authParams = new URLSearchParams({
+          response_type: 'code',
+          client_id: cfg.clientId,
+          redirect_uri: cfg.redirectUri,
+          scope: TESLA_SCOPE,
+          state,
+        });
+        return Response.redirect(`${TESLA_AUTH_URL}?${authParams.toString()}`, 302);
+      }
+
+      if (url.pathname === '/tesla/callback') {
+        const cfg = getTeslaConfig(env, url);
+        const state = normalizeText(url.searchParams.get('state'));
+        const code = normalizeText(url.searchParams.get('code'));
+        const oauthError = normalizeText(url.searchParams.get('error'));
+
+        let returnTo = cfg.appRedirectUrl;
+        let stateValid = false;
+        if (state && env.STATUS_KV && /^[a-f0-9]{16,128}$/i.test(state)) {
+          const stateKey = `${TESLA_STATE_PREFIX}${state}`;
+          const stored = await env.STATUS_KV.get(stateKey, { type: 'json' }).catch(() => null);
+          await env.STATUS_KV.delete(stateKey).catch(() => {});
+          if (stored && typeof stored === 'object') {
+            stateValid = true;
+            if (isAllowedReturnUrl(stored.returnTo, env)) {
+              returnTo = stored.returnTo;
+            }
+          }
+        }
+
+        if (oauthError) {
+          return Response.redirect(appendHashParam(returnTo, 'tesla_error', oauthError), 302);
+        }
+        if (!stateValid || !code || !cfg.configured || !env.STATUS_KV) {
+          return Response.redirect(appendHashParam(returnTo, 'tesla_error', 'invalid_state'), 302);
+        }
+
+        const tokenBody = new URLSearchParams({
+          grant_type: 'authorization_code',
+          client_id: cfg.clientId,
+          client_secret: cfg.clientSecret,
+          code,
+          audience: TESLA_DEFAULT_API_BASE,
+          redirect_uri: cfg.redirectUri,
+        });
+        const tokenRes = await fetch(TESLA_TOKEN_URL, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            Accept: 'application/json',
+          },
+          body: tokenBody.toString(),
+          signal: AbortSignal.timeout(15000),
+        });
+        const tokenData = await tokenRes.json().catch(() => null);
+        if (!tokenRes.ok || !tokenData?.access_token) {
+          return Response.redirect(
+            appendHashParam(returnTo, 'tesla_error', 'token_exchange_failed'),
+            302,
+          );
+        }
+
+        const sessionId = randomHex(24);
+        const expiresInSec = Math.max(60, Number(tokenData.expires_in ?? 28800));
+        await env.STATUS_KV.put(
+          `${TESLA_SESSION_PREFIX}${sessionId}`,
+          JSON.stringify({
+            accessToken: tokenData.access_token,
+            refreshToken: tokenData.refresh_token || '',
+            expiresAt: Date.now() + expiresInSec * 1000,
+            apiBase: TESLA_DEFAULT_API_BASE,
+          }),
+          { expirationTtl: TESLA_SESSION_TTL_SECONDS },
+        );
+
+        return Response.redirect(appendHashParam(returnTo, 'tesla_session', sessionId), 302);
+      }
+
+      if (url.pathname === '/tesla/vehicles') {
+        const sessionId = normalizeText(request.headers.get('X-Tesla-Session'));
+        const session = await loadValidTeslaSession(env, sessionId, url);
+        if (!session) {
+          return jsonResponse(
+            { ok: false, error: '테슬라 연동 세션이 만료되었거나 유효하지 않습니다.' },
+            401,
+            request,
+            env,
+            { 'Cache-Control': 'no-store' },
+          );
+        }
+        const { res, data } = await teslaApiFetch(session, env, sessionId, '/api/1/vehicles');
+        if (!res.ok) {
+          return jsonResponse(
+            {
+              ok: false,
+              error: data?.error || data?.error_description || `Tesla API HTTP ${res.status}`,
+            },
+            res.status === 401 ? 401 : 502,
+            request,
+            env,
+            { 'Cache-Control': 'no-store' },
+          );
+        }
+        const rawList = Array.isArray(data?.response) ? data.response : [];
+        const vehicles = rawList.map((v) => ({
+          id: String(v.id ?? v.vehicle_id ?? ''),
+          vin: normalizeText(v.vin),
+          displayName: normalizeText(v.display_name) || normalizeText(v.vin) || 'Tesla 차량',
+          state: normalizeText(v.state) || 'unknown',
+        }));
+        return jsonResponse({ ok: true, vehicles }, 200, request, env, {
+          'Cache-Control': 'no-store',
+        });
+      }
+
+      if (url.pathname === '/tesla/charge-state') {
+        const sessionId = normalizeText(request.headers.get('X-Tesla-Session'));
+        const session = await loadValidTeslaSession(env, sessionId, url);
+        if (!session) {
+          return jsonResponse(
+            { ok: false, error: '테슬라 연동 세션이 만료되었거나 유효하지 않습니다.' },
+            401,
+            request,
+            env,
+            { 'Cache-Control': 'no-store' },
+          );
+        }
+        const vin = normalizeText(url.searchParams.get('vin'));
+        if (!/^(?:[A-HJ-NPR-Z0-9]{17}|\d{5,25})$/i.test(vin)) {
+          return jsonResponse({ ok: false, error: 'Invalid vehicle identifier' }, 400, request, env);
+        }
+
+        const wake = url.searchParams.get('wake') === '1';
+        if (wake) {
+          const wakeCall = await teslaApiFetch(session, env, sessionId, `/api/1/vehicles/${vin}/wake_up`, {
+            method: 'POST',
+          });
+          if (wakeCall.data?.response?.state !== 'online') {
+            for (let attempt = 0; attempt < 3; attempt++) {
+              await new Promise((r) => setTimeout(r, 2000));
+              const ping = await teslaApiFetch(session, env, sessionId, `/api/1/vehicles/${vin}`);
+              if (ping.data?.response?.state === 'online') break;
+            }
+          }
+        }
+
+        const { res, data } = await teslaApiFetch(
+          session,
+          env,
+          sessionId,
+          `/api/1/vehicles/${vin}/vehicle_data?endpoints=charge_state`,
+        );
+
+        if (res.status === 408) {
+          return jsonResponse(
+            {
+              ok: false,
+              asleep: true,
+              error: '차량이 절전 상태입니다. 깨워서 상태를 불러올 수 있습니다.',
+            },
+            200,
+            request,
+            env,
+            { 'Cache-Control': 'no-store' },
+          );
+        }
+
+        if (!res.ok) {
+          return jsonResponse(
+            {
+              ok: false,
+              error: data?.error || data?.error_description || `Tesla API HTTP ${res.status}`,
+            },
+            res.status === 401 ? 401 : 502,
+            request,
+            env,
+            { 'Cache-Control': 'no-store' },
+          );
+        }
+
+        const cs = data?.response?.charge_state;
+        if (!cs) {
+          return jsonResponse(
+            { ok: false, error: '충전 상태 데이터를 가져오지 못했습니다.' },
+            502,
+            request,
+            env,
+            { 'Cache-Control': 'no-store' },
+          );
+        }
+
+        const batteryLevel = Math.round(Number(cs.battery_level ?? 0));
+        const estMiles = Number(cs.est_battery_range || cs.battery_range || 0);
+        const ratedMiles = Number(cs.battery_range || cs.est_battery_range || 0);
+        const estRangeKm = Math.round(estMiles * MILE_TO_KM);
+        const ratedRangeKm = Math.round(ratedMiles * MILE_TO_KM);
+
+        return jsonResponse(
+          {
+            ok: true,
+            vin,
+            batteryLevel,
+            estRangeKm,
+            ratedRangeKm,
+            chargingState: normalizeText(cs.charging_state),
+            chargeLimitSoc: Math.round(Number(cs.charge_limit_soc ?? 80)),
+            fetchedAt: new Date().toISOString(),
+          },
+          200,
+          request,
+          env,
+          { 'Cache-Control': 'no-store' },
+        );
+      }
+
+      if (request.method === 'POST' && url.pathname === '/tesla/disconnect') {
+        const sessionId = normalizeText(request.headers.get('X-Tesla-Session'));
+        if (sessionId && env.STATUS_KV && /^[a-f0-9]{16,128}$/i.test(sessionId)) {
+          await env.STATUS_KV.delete(`${TESLA_SESSION_PREFIX}${sessionId}`).catch(() => {});
+        }
+        return jsonResponse({ ok: true }, 200, request, env, {
+          'Cache-Control': 'no-store',
+        });
       }
 
       if (!apiKey) {

@@ -2,9 +2,11 @@ import type {
   ActiveRoute,
   Coordinates,
   NacsStationWithDistance,
+  OnRouteRangeAdvice,
   RouteOption,
   RoutePoint,
   RouteSection,
+  VehicleChargeState,
 } from '../types';
 import { calcDistanceKm, isTeslaStation } from './geo';
 
@@ -570,4 +572,118 @@ export function pickRecommendedOnRouteStation(
   });
 
   return sorted[0]?.statId ?? null;
+}
+
+/**
+ * Recommends a reachable on-route charging stop when the vehicle's estimated
+ * range minus the arrival reserve buffer is insufficient for the full route.
+ */
+export function evaluateRangeBasedRecommendation(
+  onRouteStations: NacsStationWithDistance[],
+  totalRouteKm: number,
+  vehicle: VehicleChargeState,
+): OnRouteRangeAdvice {
+  const estRangeKm = Math.max(0, Math.round(Number(vehicle.estRangeKm) || 0));
+  const reserveKm = Math.max(10, Math.min(150, Math.round(Number(vehicle.reserveKm) || 45)));
+
+  if (!vehicle.enabled || estRangeKm <= 0 || !Number.isFinite(totalRouteKm) || totalRouteKm <= 0) {
+    return {
+      active: false,
+      needsCharge: false,
+      estRangeKm,
+      reserveKm,
+      routeKm: totalRouteKm,
+      arrivalRangeKm: 0,
+      recommendedStationId: null,
+      recommendedStationName: null,
+      arrivalAtRecommendedKm: null,
+      unreachableWarning: false,
+    };
+  }
+
+  const routeKm = Math.round(totalRouteKm);
+  const arrivalRangeKm = Math.round(estRangeKm - totalRouteKm);
+  const needsCharge = arrivalRangeKm < reserveKm;
+
+  if (!needsCharge) {
+    return {
+      active: true,
+      needsCharge: false,
+      estRangeKm,
+      reserveKm,
+      routeKm,
+      arrivalRangeKm,
+      recommendedStationId: null,
+      recommendedStationName: null,
+      arrivalAtRecommendedKm: null,
+      unreachableWarning: false,
+    };
+  }
+
+  const maxReachableKm = Math.max(0, estRangeKm - reserveKm);
+  const reachable = onRouteStations.filter(
+    (st) =>
+      st.routeProgressKm != null &&
+      Number.isFinite(st.routeProgressKm) &&
+      st.routeProgressKm > 0 &&
+      st.routeProgressKm <= maxReachableKm,
+  );
+
+  if (reachable.length === 0) {
+    return {
+      active: true,
+      needsCharge: true,
+      estRangeKm,
+      reserveKm,
+      routeKm,
+      arrivalRangeKm,
+      recommendedStationId: null,
+      recommendedStationName: null,
+      arrivalAtRecommendedKm: null,
+      unreachableWarning: true,
+    };
+  }
+
+  const minIdealKm = Math.min(maxReachableKm * 0.45, Math.max(15, totalRouteKm * 0.2));
+  const targetKm = maxReachableKm * 0.85;
+  const idealPool = reachable.filter((st) => (st.routeProgressKm ?? 0) >= minIdealKm);
+  const usingIdeal = idealPool.length > 0;
+  const basePool = usingIdeal ? idealPool : reachable;
+
+  const scPool = basePool.filter((st) => isTeslaStation(st));
+  const pool = scPool.length > 0 ? scPool : basePool;
+  const isScPool = scPool.length > 0;
+
+  const sorted = [...pool].sort((a, b) => {
+    if (usingIdeal) {
+      if (b.totalCount !== a.totalCount) return b.totalCount - a.totalCount;
+      if (!isScPool && b.availableCount !== a.availableCount) {
+        return b.availableCount - a.availableCount;
+      }
+      const aDiff = Math.abs((a.routeProgressKm ?? 0) - targetKm);
+      const bDiff = Math.abs((b.routeProgressKm ?? 0) - targetKm);
+      if (Math.abs(aDiff - bDiff) > 1e-6) return aDiff - bDiff;
+      return b.maxOutput - a.maxOutput;
+    }
+    const progDiff = (b.routeProgressKm ?? 0) - (a.routeProgressKm ?? 0);
+    if (Math.abs(progDiff) > 5) return progDiff;
+    if (b.totalCount !== a.totalCount) return b.totalCount - a.totalCount;
+    return b.maxOutput - a.maxOutput;
+  });
+
+  const best = sorted[0];
+  const arrivalAtRecommendedKm = Math.round(estRangeKm - (best.routeProgressKm ?? 0));
+
+  return {
+    active: true,
+    needsCharge: true,
+    estRangeKm,
+    reserveKm,
+    routeKm,
+    arrivalRangeKm,
+    recommendedStationId: best.statId,
+    recommendedStationName: best.statNm,
+    arrivalAtRecommendedKm,
+    unreachableWarning: false,
+  };
 }

@@ -19,6 +19,7 @@ import type {
   Coordinates,
   MapPickTarget,
   NacsStation,
+  OnRouteRangeAdvice,
   RouteOption,
   RoutePoint,
   RouteRecommendation,
@@ -50,6 +51,7 @@ interface RoutePanelProps {
   recommendations: RouteRecommendation[];
   recLoading: boolean;
   showRecsManually: boolean;
+  rangeAdvice?: OnRouteRangeAdvice | null;
   pickTarget: MapPickTarget;
   userLocation: Coordinates | null;
   stations: NacsStation[];
@@ -380,6 +382,7 @@ export function RoutePanel({
   recommendations,
   recLoading,
   showRecsManually,
+  rangeAdvice = null,
   pickTarget,
   userLocation,
   stations,
@@ -647,6 +650,41 @@ export function RoutePanel({
               경로상 {onRouteCount}곳
             </span>
           </div>
+
+          {rangeAdvice?.active && (
+            <div
+              className={`route-range-banner ${
+                rangeAdvice.unreachableWarning
+                  ? 'warn'
+                  : rangeAdvice.needsCharge
+                    ? 'recommend'
+                    : 'ok'
+              }`}
+            >
+              {rangeAdvice.unreachableWarning ? (
+                <span>
+                  ⚠️ 예상 {rangeAdvice.estRangeKm}km · 도착 여유({rangeAdvice.reserveKm}km) 내
+                  경로상 충전소 없음
+                </span>
+              ) : rangeAdvice.needsCharge && rangeAdvice.recommendedStationName ? (
+                <span>
+                  ⚡ 예상 {rangeAdvice.estRangeKm}km ·{' '}
+                  <strong>{rangeAdvice.recommendedStationName}</strong> 추천 (도착 잔여 약{' '}
+                  {rangeAdvice.arrivalAtRecommendedKm}km)
+                </span>
+              ) : rangeAdvice.needsCharge ? (
+                <span>
+                  ⚡ 예상 {rangeAdvice.estRangeKm}km · 경로 중간 충전 권장 (직행 시 약{' '}
+                  {rangeAdvice.arrivalRangeKm}km)
+                </span>
+              ) : (
+                <span>
+                  ⚡ 예상 {rangeAdvice.estRangeKm}km · 충전 없이 도착 가능 (도착 여유 약{' '}
+                  {rangeAdvice.arrivalRangeKm}km)
+                </span>
+              )}
+            </div>
+          )}
 
           <div className="route-corridor-row">
             <button

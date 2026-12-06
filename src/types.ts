@@ -57,6 +57,48 @@ export interface RouteRecommendation {
   previewRoute: ActiveRoute | null;
 }
 
+export interface VehicleChargeState {
+  enabled: boolean;
+  source: 'tesla' | 'manual';
+  vehicleName?: string;
+  vin?: string;
+  batteryLevel: number;
+  estRangeKm: number;
+  ratedRangeKm?: number;
+  chargingState?: string;
+  chargeLimitSoc?: number;
+  reserveKm: number;
+  fetchedAt?: string;
+}
+
+export interface OnRouteRangeAdvice {
+  active: boolean;
+  needsCharge: boolean;
+  estRangeKm: number;
+  reserveKm: number;
+  routeKm: number;
+  arrivalRangeKm: number;
+  recommendedStationId: string | null;
+  recommendedStationName: string | null;
+  arrivalAtRecommendedKm: number | null;
+  unreachableWarning: boolean;
+}
+
+export interface TeslaVehicleSummary {
+  id: string;
+  vin: string;
+  displayName: string;
+  state: string;
+}
+
+export interface TeslaConfigInfo {
+  configured: boolean;
+  publicKeyConfigured: boolean;
+  redirectUri: string;
+  publicKeyUrl: string;
+  regionBase: string;
+}
+
 export type RouteOption = 'traoptimal' | 'trafast' | 'traavoidtoll';
 
 export interface RoutePoint {
