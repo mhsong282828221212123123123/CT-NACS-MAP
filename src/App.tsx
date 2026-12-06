@@ -623,7 +623,7 @@ export function App() {
 
   const { stationsWithDistance, onRouteCount, detourCandidates } = useMemo(() => {
     const stations = dataset?.stations ?? [];
-    const normalizedQuery = filters.query.trim().toLowerCase();
+    const normalizedQuery = activeRoute ? '' : filters.query.trim().toLowerCase();
 
     const filtered = stations.filter((st) => {
       if (filters.type === '09' && !st.hasPureNacs) return false;
