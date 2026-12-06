@@ -57,6 +57,8 @@ export interface RouteRecommendation {
   previewRoute: ActiveRoute | null;
 }
 
+export type SafetyMarginPct = 5 | 10 | 15 | 20;
+
 export interface VehicleChargeState {
   enabled: boolean;
   source: 'tesla';
@@ -67,6 +69,7 @@ export interface VehicleChargeState {
   ratedRangeKm?: number;
   chargingState?: string;
   chargeLimitSoc?: number;
+  safetyMarginPct: SafetyMarginPct;
   reservePct: number;
   fetchedAt?: string;
 }
@@ -242,6 +245,7 @@ export interface NaverMapInstance {
   setZoom: (zoom: number, effect?: boolean) => void;
   getZoom?: () => number;
   getCenter: () => { lat: () => number; lng: () => number };
+  getPanes?: () => Record<string, HTMLElement | undefined>;
   destroy?: () => void;
 }
 

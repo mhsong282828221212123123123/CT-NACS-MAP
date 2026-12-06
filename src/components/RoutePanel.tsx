@@ -663,25 +663,28 @@ export function RoutePanel({
             >
               {rangeAdvice.unreachableWarning ? (
                 <span>
-                  ⚠️ 예상 {rangeAdvice.estRangeKm}km · 안전마진·도착 {rangeAdvice.reservePct}% 여유
-                  내 경로상 충전소 없음
+                  ⚠️ 예상 {rangeAdvice.estRangeKm}km · 안전마진 {rangeAdvice.safetyMarginPct}%·도착{' '}
+                  {rangeAdvice.reservePct}% 여유 내 경로상 충전소 없음
                 </span>
               ) : rangeAdvice.needsCharge && rangeAdvice.recommendedStationName ? (
                 <span>
                   ⚡ 예상 {rangeAdvice.estRangeKm}km ·{' '}
-                  <strong>{rangeAdvice.recommendedStationName}</strong> 추천 (안전마진 포함 도착 약{' '}
+                  <strong>{rangeAdvice.recommendedStationName}</strong> 추천 (안전마진{' '}
+                  {rangeAdvice.safetyMarginPct}% 포함 도착 약{' '}
                   {rangeAdvice.arrivalAtRecommendedSocPct}% / {rangeAdvice.arrivalAtRecommendedKm}
                   km)
                 </span>
               ) : rangeAdvice.needsCharge ? (
                 <span>
-                  ⚡ 예상 {rangeAdvice.estRangeKm}km · 경로 중간 충전 권장 (안전마진 포함 직행 시 약{' '}
-                  {rangeAdvice.arrivalSocPct}% / {rangeAdvice.arrivalRangeKm}km)
+                  ⚡ 예상 {rangeAdvice.estRangeKm}km · 경로 중간 충전 권장 (안전마진{' '}
+                  {rangeAdvice.safetyMarginPct}% 포함 직행 시 약 {rangeAdvice.arrivalSocPct}% /{' '}
+                  {rangeAdvice.arrivalRangeKm}km)
                 </span>
               ) : (
                 <span>
-                  ⚡ 예상 {rangeAdvice.estRangeKm}km · 충전 없이 도착 가능 (안전마진 포함 도착 약{' '}
-                  {rangeAdvice.arrivalSocPct}% / {rangeAdvice.arrivalRangeKm}km)
+                  ⚡ 예상 {rangeAdvice.estRangeKm}km · 충전 없이 도착 가능 (안전마진{' '}
+                  {rangeAdvice.safetyMarginPct}% 포함 도착 약 {rangeAdvice.arrivalSocPct}% /{' '}
+                  {rangeAdvice.arrivalRangeKm}km)
                 </span>
               )}
             </div>

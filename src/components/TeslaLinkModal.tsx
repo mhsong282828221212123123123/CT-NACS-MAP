@@ -5,8 +5,11 @@ import {
   ExternalLink,
   Info,
   Loader2,
+  Moon,
   Power,
   RefreshCw,
+  Settings,
+  Sun,
   Unlink,
   X,
 } from 'lucide-react';
@@ -15,12 +18,15 @@ import type {
   TeslaVehicleSummary,
   VehicleChargeState,
 } from '../types';
+import { SAFETY_MARGIN_OPTIONS, normalizeSafetyMarginPct } from '../utils/route';
 
 interface TeslaLinkModalProps {
   apiBase: string;
+  darkMode: boolean;
   vehicleState: VehicleChargeState;
   teslaSessionId: string | null;
   oauthNotice?: string | null;
+  onChangeDarkMode: (dark: boolean) => void;
   onChangeVehicleState: (next: VehicleChargeState) => void;
   onClearSession: () => void;
   onClose: () => void;
@@ -39,13 +45,16 @@ function formatFetchedTime(iso?: string): string {
 
 export function TeslaLinkModal({
   apiBase,
+  darkMode,
   vehicleState,
   teslaSessionId,
   oauthNotice = null,
+  onChangeDarkMode,
   onChangeVehicleState,
   onClearSession,
   onClose,
 }: TeslaLinkModalProps) {
+  const currentMargin = normalizeSafetyMarginPct(vehicleState.safetyMarginPct);
   const [config, setConfig] = useState<TeslaConfigInfo | null>(null);
   const [configLoading, setConfigLoading] = useState(Boolean(apiBase));
 
@@ -146,6 +155,7 @@ export function TeslaLinkModal({
           ratedRangeKm: payload.ratedRangeKm,
           chargingState: payload.chargingState,
           chargeLimitSoc: payload.chargeLimitSoc,
+          safetyMarginPct: currentMargin,
           reservePct: 10,
           fetchedAt: payload.fetchedAt,
         });
@@ -156,7 +166,14 @@ export function TeslaLinkModal({
         setChargeLoading(false);
       }
     },
-    [apiBase, teslaSessionId, vehicleState.vehicleName, onChangeVehicleState, onClearSession],
+    [
+      apiBase,
+      teslaSessionId,
+      vehicleState.vehicleName,
+      currentMargin,
+      onChangeVehicleState,
+      onClearSession,
+    ],
   );
 
   useEffect(() => {
@@ -235,6 +252,7 @@ export function TeslaLinkModal({
       source: 'tesla',
       batteryLevel: 0,
       estRangeKm: 0,
+      safetyMarginPct: currentMargin,
       reservePct: 10,
     });
   };
@@ -253,55 +271,112 @@ export function TeslaLinkModal({
       <div className="disclaimer-modal tesla-link-modal" onClick={(e) => e.stopPropagation()}>
         <div className="disclaimer-modal-header">
           <h2 id="tesla-link-modal-title" className="tesla-modal-title">
-            <Car size={18} />
-            <span>테슬라 차량 연동 (실험실)</span>
+            <Settings size={18} />
+            <span>설정</span>
           </h2>
           <button
             type="button"
             className="icon-close-btn"
             onClick={onClose}
-            aria-label="테슬라 연동 창 닫기"
+            aria-label="설정 창 닫기"
           >
             <X size={18} />
           </button>
         </div>
 
-        <label className="tesla-master-toggle">
-          <input
-            type="checkbox"
-            checked={vehicleState.enabled}
-            disabled={!hasTelemetry && !vehicleState.enabled}
-            onChange={(e) =>
-              onChangeVehicleState({
-                ...vehicleState,
-                enabled: e.target.checked,
-              })
-            }
-          />
-          <span>예상 주행거리 기반 경로 충전 추천 사용</span>
-        </label>
-
-        <div className="tesla-safety-note">
-          <Info size={14} />
-          <span>
-            목적지 및 추천 충전소 도착 시 <strong>배터리 10% 이상</strong>이 남도록 계산하며,
-            고속 주행·기온 변화 등을 고려한 <strong>안전마진(10%)</strong>이 포함되어 있습니다.
-          </span>
+        <div className="settings-theme-card">
+          <div className="settings-theme-label">
+            {darkMode ? <Moon size={16} /> : <Sun size={16} />}
+            <div>
+              <strong>다크 모드 (지도 + UI)</strong>
+              <span>야간 주행 시 지도와 화면 눈부심을 줄입니다</span>
+            </div>
+          </div>
+          <div className="settings-segmented" role="group" aria-label="화면 테마 선택">
+            <button
+              type="button"
+              className={!darkMode ? 'selected' : ''}
+              onClick={() => onChangeDarkMode(false)}
+            >
+              라이트
+            </button>
+            <button
+              type="button"
+              className={darkMode ? 'selected' : ''}
+              onClick={() => onChangeDarkMode(true)}
+            >
+              다크
+            </button>
+          </div>
         </div>
 
-        {vehicleState.enabled && hasTelemetry && (
-          <div className="tesla-active-pill">
-            <BatteryCharging size={14} />
+        <section className="tesla-section">
+          <h3 className="settings-section-heading">
+            <Car size={15} />
+            <span>테슬라 차량 연동 &amp; 경로 충전 추천</span>
+          </h3>
+
+          <label className="tesla-master-toggle">
+            <input
+              type="checkbox"
+              checked={vehicleState.enabled}
+              disabled={!hasTelemetry && !vehicleState.enabled}
+              onChange={(e) =>
+                onChangeVehicleState({
+                  ...vehicleState,
+                  enabled: e.target.checked,
+                })
+              }
+            />
+            <span>예상 주행거리 기반 경로 충전 추천 사용</span>
+          </label>
+
+          <div className="settings-margin-box">
+            <div className="settings-margin-header">
+              <strong>주행 안전마진</strong>
+              <span>기본 10% · 도착 시 배터리 10% 이상 유지</span>
+            </div>
+            <div className="settings-margin-group" role="group" aria-label="주행 안전마진 선택">
+              {SAFETY_MARGIN_OPTIONS.map((opt) => (
+                <button
+                  key={opt}
+                  type="button"
+                  className={`settings-margin-btn ${currentMargin === opt ? 'selected' : ''}`}
+                  onClick={() =>
+                    onChangeVehicleState({
+                      ...vehicleState,
+                      safetyMarginPct: opt,
+                    })
+                  }
+                >
+                  {opt}%
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="tesla-safety-note">
+            <Info size={14} />
             <span>
-              현재 적용: <strong>{vehicleState.batteryLevel}%</strong> · 예상{' '}
-              <strong>{vehicleState.estRangeKm}km</strong> (안전마진 포함 도착 최소 10% 유지)
-              {vehicleState.vehicleName ? ` · ${vehicleState.vehicleName}` : ''}
+              목적지 및 추천 충전소 도착 시 <strong>배터리 10% 이상</strong>이 남도록 계산하며,
+              고속 주행·기온 변화 등을 고려한 <strong>안전마진({currentMargin}%)</strong>이
+              포함되어 있습니다.
             </span>
           </div>
-        )}
 
-        <section className="tesla-section">
-          <h3>테슬라 계정 연동 (Tesla Fleet API)</h3>
+          {vehicleState.enabled && hasTelemetry && (
+            <div className="tesla-active-pill">
+              <BatteryCharging size={14} />
+              <span>
+                현재 적용: <strong>{vehicleState.batteryLevel}%</strong> · 예상{' '}
+                <strong>{vehicleState.estRangeKm}km</strong> (안전마진 {currentMargin}% 포함 도착
+                최소 10% 유지)
+                {vehicleState.vehicleName ? ` · ${vehicleState.vehicleName}` : ''}
+              </span>
+            </div>
+          )}
+
+          <h4>테슬라 계정 연동 (Tesla Fleet API)</h4>
 
           {configLoading ? (
             <p className="tesla-muted">

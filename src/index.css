@@ -12,6 +12,10 @@
   background-color: #0f172a;
 }
 
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -57,19 +61,6 @@ body,
   min-width: 0;
 }
 
-.brand-icon-btn {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  border-radius: 10px;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
 .brand-icon-img {
   width: 34px;
   height: 34px;
@@ -78,17 +69,6 @@ body,
   flex-shrink: 0;
   background: #1e293b;
   display: block;
-}
-
-.brand-link-dot {
-  position: absolute;
-  right: -2px;
-  top: -2px;
-  width: 9px;
-  height: 9px;
-  border-radius: 9999px;
-  background: #22c55e;
-  border: 2px solid #0f172a;
 }
 
 .brand h1 {
@@ -198,9 +178,37 @@ body,
   flex-shrink: 0;
 }
 
-.refresh-btn:hover {
+.refresh-btn:hover,
+.settings-btn:hover {
   border-color: #38bdf8;
   color: #ffffff;
+}
+
+.settings-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 9999px;
+  border: 1px solid #334155;
+  background: #1e293b;
+  color: #e2e8f0;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.settings-active-dot {
+  position: absolute;
+  right: -1px;
+  top: -1px;
+  width: 9px;
+  height: 9px;
+  border-radius: 9999px;
+  background: #22c55e;
+  border: 2px solid #0f172a;
 }
 
 .refresh-btn.spinning svg {
@@ -826,6 +834,7 @@ body,
 
 @media (max-width: 820px) {
   .top-bar {
+    position: relative;
     flex-direction: column;
     align-items: stretch;
     gap: 8px;
@@ -853,6 +862,15 @@ body,
     justify-content: space-between;
     flex-wrap: nowrap;
     gap: 6px;
+    padding-right: 36px;
+  }
+
+  .settings-btn {
+    position: absolute;
+    top: calc(8px + env(safe-area-inset-top));
+    right: calc(12px + env(safe-area-inset-right));
+    width: 28px;
+    height: 28px;
   }
 
   .brand h1 {
@@ -2851,4 +2869,852 @@ body,
   background: #f0fdf4;
   color: #166534;
   border: 1px solid #bbf7d0;
+}
+
+.settings-theme-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 12px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.settings-theme-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  color: #0f172a;
+}
+
+.settings-theme-label svg {
+  flex-shrink: 0;
+  color: #2563eb;
+}
+
+.settings-theme-label > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.settings-theme-label strong {
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.settings-theme-label span {
+  font-size: 11px;
+  color: #64748b;
+}
+
+.settings-segmented {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 9999px;
+  background: #e2e8f0;
+  flex-shrink: 0;
+}
+
+.settings-segmented button {
+  border: 0;
+  background: transparent;
+  color: #475569;
+  padding: 5px 12px;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.settings-segmented button.selected {
+  background: #0f172a;
+  color: #ffffff;
+}
+
+.settings-section-heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 2px;
+  font-size: 13px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.tesla-section h4 {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #334155;
+}
+
+.tesla-master-toggle {
+  margin-bottom: 0;
+}
+
+.tesla-safety-note,
+.tesla-active-pill {
+  margin-bottom: 0;
+}
+
+.settings-margin-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.settings-margin-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.settings-margin-header strong {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.settings-margin-header span {
+  font-size: 11px;
+  color: #64748b;
+}
+
+.settings-margin-group {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.settings-margin-btn {
+  padding: 7px 6px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.settings-margin-btn.selected {
+  border-color: #2563eb;
+  background: #2563eb;
+  color: #ffffff;
+}
+
+/* Dark Mode: Naver Map tile layer only (markers & polylines stay crisp) */
+.map-canvas.dark-map {
+  background-color: #0f172a !important;
+}
+
+.map-canvas.dark-map [data-nacs-tile-pane='true'] {
+  filter: invert(92%) hue-rotate(180deg) brightness(92%) contrast(94%) saturate(85%);
+}
+
+.map-canvas.dark-map:not(:has([data-nacs-tile-pane='true'])) img[src*='pstatic.net'] {
+  filter: invert(92%) hue-rotate(180deg) brightness(92%) contrast(94%) saturate(85%);
+}
+
+/* Dark Mode: Application UI */
+.app-shell.dark-mode {
+  background-color: #090d16;
+  color: #e2e8f0;
+}
+
+.app-shell.dark-mode .notice-strip {
+  background: #0f172a;
+  border-bottom-color: #1e293b;
+}
+
+.app-shell.dark-mode .notice-pill.sample {
+  background: #0c4a6e;
+  color: #bae6fd;
+}
+
+.app-shell.dark-mode .notice-pill.warn {
+  background: #451a03;
+  color: #fde68a;
+}
+
+.app-shell.dark-mode .notice-pill.error {
+  background: #450a0a;
+  color: #fecaca;
+}
+
+.app-shell.dark-mode .notice-pill.gps-request {
+  background: #172554;
+  color: #bfdbfe;
+  border-color: #1d4ed8;
+}
+
+.app-shell.dark-mode .sidebar {
+  background: #0f172a;
+  border-right-color: #1e293b;
+}
+
+.app-shell.dark-mode .search-filter-box {
+  border-bottom-color: #1e293b;
+}
+
+.app-shell.dark-mode .search-input-wrap {
+  background: #1e293b;
+  border-color: #334155;
+  color: #94a3b8;
+}
+
+.app-shell.dark-mode .search-input-wrap input {
+  color: #f8fafc;
+}
+
+.app-shell.dark-mode .search-input-wrap input::placeholder {
+  color: #64748b;
+}
+
+.app-shell.dark-mode .chip {
+  background: #1e293b;
+  border-color: #334155;
+  color: #cbd5e1;
+}
+
+.app-shell.dark-mode .chip.selected {
+  background: #f8fafc;
+  border-color: #f8fafc;
+  color: #0f172a;
+}
+
+.app-shell.dark-mode .chip-tesla.selected {
+  background: #e31937;
+  border-color: #e31937;
+  color: #ffffff;
+}
+
+.app-shell.dark-mode .empty-state {
+  color: #94a3b8;
+}
+
+.app-shell.dark-mode .station-card {
+  background: #162032;
+  border-color: #263449;
+}
+
+.app-shell.dark-mode .station-card:hover {
+  border-color: #475569;
+}
+
+.app-shell.dark-mode .station-card.selected {
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25);
+}
+
+.app-shell.dark-mode .station-card-name {
+  color: #f8fafc;
+}
+
+.app-shell.dark-mode .station-card-dist {
+  color: #38bdf8;
+}
+
+.app-shell.dark-mode .station-card-addr,
+.app-shell.dark-mode .station-card-meta,
+.app-shell.dark-mode .station-card-route-meta small {
+  color: #94a3b8;
+}
+
+.app-shell.dark-mode .station-card-route-meta {
+  color: #60a5fa;
+}
+
+.app-shell.dark-mode .station-card-route-meta .wp-tag {
+  color: #a5b4fc;
+}
+
+.app-shell.dark-mode .station-card-route-meta .onroute-tag {
+  color: #34d399;
+}
+
+.app-shell.dark-mode .station-card-avail.ok,
+.app-shell.dark-mode .status-pill.available {
+  background: #064e3b;
+  color: #a7f3d0;
+}
+
+.app-shell.dark-mode .station-card-avail.none,
+.app-shell.dark-mode .status-pill.busy {
+  background: #1e293b;
+  color: #cbd5e1;
+}
+
+.app-shell.dark-mode .station-card-avail.sc,
+.app-shell.dark-mode .status-pill.sc {
+  background: #4c0519;
+  color: #fecdd3;
+}
+
+.app-shell.dark-mode .operator-tag {
+  background: #334155;
+  color: #f1f5f9;
+}
+
+.app-shell.dark-mode .operator-tag.tesla {
+  background: #e31937;
+  color: #ffffff;
+}
+
+.app-shell.dark-mode .onroute-pick-badge {
+  background: #431407;
+  border-color: #c2410c;
+  color: #fed7aa;
+}
+
+.app-shell.dark-mode .map-loading-overlay {
+  background: rgba(15, 23, 42, 0.85);
+  color: #cbd5e1;
+}
+
+.app-shell.dark-mode .map-fallback {
+  background: #090d16;
+}
+
+.app-shell.dark-mode .map-fallback-card {
+  background: #111827;
+  border-color: #334155;
+  color: #f8fafc;
+}
+
+.app-shell.dark-mode .map-fallback-card p {
+  color: #94a3b8;
+}
+
+.app-shell.dark-mode .map-fallback-meta {
+  background: #1e293b;
+  border-color: #334155;
+}
+
+.app-shell.dark-mode .detail-sheet {
+  background: #0f172a;
+  border-color: #334155;
+  color: #f8fafc;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+}
+
+.app-shell.dark-mode .icon-close-btn {
+  background: #1e293b;
+  border-color: #334155;
+  color: #cbd5e1;
+}
+
+.app-shell.dark-mode .badge-nacs {
+  background: #334155;
+  color: #f8fafc;
+}
+
+.app-shell.dark-mode .badge-combo {
+  background: #0c4a6e;
+  color: #bae6fd;
+}
+
+.app-shell.dark-mode .badge-power {
+  background: #451a03;
+  color: #fde68a;
+}
+
+.app-shell.dark-mode .distance-pill {
+  color: #38bdf8;
+}
+
+.app-shell.dark-mode .operator-name,
+.app-shell.dark-mode .detail-subtext,
+.app-shell.dark-mode .charger-updated {
+  color: #94a3b8;
+}
+
+.app-shell.dark-mode .detail-info-list,
+.app-shell.dark-mode .charger-list-title,
+.app-shell.dark-mode .charger-item-meta {
+  color: #cbd5e1;
+}
+
+.app-shell.dark-mode .detail-info-item svg {
+  color: #94a3b8;
+}
+
+.app-shell.dark-mode .detail-info-item a,
+.app-shell.dark-mode .share-feedback,
+.app-shell.dark-mode .route-share-feedback {
+  color: #38bdf8;
+}
+
+.app-shell.dark-mode .charger-list-section {
+  border-top-color: #1e293b;
+}
+
+.app-shell.dark-mode .charger-sync-time {
+  color: #94a3b8;
+}
+
+.app-shell.dark-mode .charger-sync-time.stale {
+  background: #451a03;
+  color: #fde68a;
+}
+
+.app-shell.dark-mode .charger-sync-time.live {
+  background: #064e3b;
+  color: #a7f3d0;
+}
+
+.app-shell.dark-mode .charger-sync-time.live-checking {
+  background: #172554;
+  color: #bfdbfe;
+}
+
+.app-shell.dark-mode .charger-item {
+  background: #1e293b;
+  border-color: #334155;
+  color: #f8fafc;
+}
+
+.app-shell.dark-mode .charger-item.tone-available {
+  background: #052e16;
+  border-color: #166534;
+}
+
+.app-shell.dark-mode .charger-status.tone-available {
+  color: #4ade80;
+}
+
+.app-shell.dark-mode .charger-status.tone-charging {
+  color: #38bdf8;
+}
+
+.app-shell.dark-mode .charger-status.tone-warning {
+  color: #fbbf24;
+}
+
+.app-shell.dark-mode .charger-status.tone-offline {
+  color: #94a3b8;
+}
+
+.app-shell.dark-mode .sc-info-note {
+  background: #3b0a18;
+  border-color: #881337;
+  color: #fecdd3;
+}
+
+.app-shell.dark-mode .sc-info-note p {
+  color: #fda4af;
+}
+
+.app-shell.dark-mode .share-primary-btn {
+  background: #2563eb;
+  color: #ffffff;
+}
+
+.app-shell.dark-mode .share-more-btn,
+.app-shell.dark-mode .route-detail-btn {
+  background: #1e293b;
+  border-color: #334155;
+  color: #e2e8f0;
+}
+
+.app-shell.dark-mode .route-detail-btn.is-active {
+  background: #312e81;
+  border-color: #6366f1;
+  color: #e0e7ff;
+}
+
+.app-shell.dark-mode .route-station-pill {
+  background: #172554;
+  color: #93c5fd;
+}
+
+.app-shell.dark-mode .route-context-menu {
+  background: rgba(15, 23, 42, 0.96);
+  border-color: #334155;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.55);
+}
+
+.app-shell.dark-mode .route-context-title {
+  color: #f8fafc;
+}
+
+.app-shell.dark-mode .route-context-addr {
+  color: #94a3b8;
+}
+
+.app-shell.dark-mode .route-context-close {
+  background: #1e293b;
+  border-color: #334155;
+  color: #cbd5e1;
+}
+
+.app-shell.dark-mode .route-panel {
+  background: rgba(15, 23, 42, 0.96);
+  border-color: #334155;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55);
+}
+
+.app-shell.dark-mode .route-panel-header,
+.app-shell.dark-mode .route-summary-footer {
+  background: #162032;
+  border-color: #263449;
+}
+
+.app-shell.dark-mode .route-panel-title,
+.app-shell.dark-mode .route-summary-metrics strong {
+  color: #f8fafc;
+}
+
+.app-shell.dark-mode .route-summary-metrics,
+.app-shell.dark-mode .route-hint-text,
+.app-shell.dark-mode .route-swap-btn,
+.app-shell.dark-mode .route-corridor-label {
+  color: #94a3b8;
+}
+
+.app-shell.dark-mode .route-header-chip,
+.app-shell.dark-mode .route-header-close,
+.app-shell.dark-mode .route-mini-btn,
+.app-shell.dark-mode .route-chip,
+.app-shell.dark-mode .route-reset-btn {
+  background: #1e293b;
+  border-color: #334155;
+  color: #cbd5e1;
+}
+
+.app-shell.dark-mode .route-chip.selected {
+  background: #f8fafc;
+  border-color: #f8fafc;
+  color: #0f172a;
+}
+
+.app-shell.dark-mode .route-chip.selected-blue {
+  background: #172554;
+  border-color: #3b82f6;
+  color: #93c5fd;
+}
+
+.app-shell.dark-mode .route-input-box,
+.app-shell.dark-mode .route-candidates,
+.app-shell.dark-mode .route-candidate-item {
+  background: #1e293b;
+  border-color: #334155;
+  color: #f8fafc;
+}
+
+.app-shell.dark-mode .route-input-box input,
+.app-shell.dark-mode .route-cand-text strong {
+  color: #f8fafc;
+}
+
+.app-shell.dark-mode .route-cand-text small,
+.app-shell.dark-mode .route-candidate-notice,
+.app-shell.dark-mode .route-icon-btn {
+  color: #94a3b8;
+}
+
+.app-shell.dark-mode .route-candidate-item:hover {
+  background: #263449;
+}
+
+.app-shell.dark-mode .route-waypoint-chip {
+  background: #312e81;
+  border-color: #4f46e5;
+  color: #e0e7ff;
+}
+
+.app-shell.dark-mode .route-waypoint-chip button {
+  color: #c7d2fe;
+}
+
+.app-shell.dark-mode .route-matched-badge {
+  background: #172554;
+  color: #93c5fd;
+}
+
+.app-shell.dark-mode .route-matched-badge.is-empty {
+  background: #431407;
+  color: #fed7aa;
+}
+
+.app-shell.dark-mode .route-range-banner.ok {
+  background: #052e16;
+  border-color: #166534;
+  color: #bbf7d0;
+}
+
+.app-shell.dark-mode .route-range-banner.recommend {
+  background: #431407;
+  border-color: #c2410c;
+  color: #fed7aa;
+}
+
+.app-shell.dark-mode .route-range-banner.warn {
+  background: #450a0a;
+  border-color: #b91c1c;
+  color: #fecaca;
+}
+
+.app-shell.dark-mode .route-error-bar {
+  background: #450a0a;
+  color: #fecaca;
+}
+
+.app-shell.dark-mode .route-rec-section {
+  background: #23140b;
+  border-top-color: #7c2d12;
+}
+
+.app-shell.dark-mode .route-rec-title,
+.app-shell.dark-mode .route-rec-sub {
+  color: #fdba74;
+}
+
+.app-shell.dark-mode .route-rec-loading,
+.app-shell.dark-mode .route-rec-empty,
+.app-shell.dark-mode .route-rec-card {
+  background: #1e293b;
+  border-color: #9a3412;
+  color: #f8fafc;
+}
+
+.app-shell.dark-mode .route-rec-name {
+  color: #f8fafc;
+}
+
+.app-shell.dark-mode .route-rec-delta {
+  background: #431407;
+  color: #fdba74;
+}
+
+.app-shell.dark-mode .route-rec-status {
+  color: #94a3b8;
+}
+
+.app-shell.dark-mode .route-nav-btn.share {
+  background: #334155;
+  color: #f8fafc;
+}
+
+.app-shell.dark-mode .mobile-onroute-sheet {
+  background: rgba(15, 23, 42, 0.96);
+  border-color: #334155;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.55);
+}
+
+.app-shell.dark-mode .mobile-onroute-header {
+  background: #162032;
+  border-bottom-color: #263449;
+}
+
+.app-shell.dark-mode .mobile-onroute-title,
+.app-shell.dark-mode .mobile-onroute-name {
+  color: #f8fafc;
+}
+
+.app-shell.dark-mode .mobile-onroute-wp-count {
+  background: #312e81;
+  color: #e0e7ff;
+}
+
+.app-shell.dark-mode .mobile-onroute-toggle {
+  background: #1e293b;
+  border-color: #334155;
+  color: #cbd5e1;
+}
+
+.app-shell.dark-mode .mobile-onroute-item {
+  border-bottom-color: #1e293b;
+}
+
+.app-shell.dark-mode .mobile-onroute-item.is-waypoint {
+  background: #1e1b4b;
+}
+
+.app-shell.dark-mode .mobile-onroute-prog {
+  color: #38bdf8;
+}
+
+.app-shell.dark-mode .mobile-onroute-status.ok {
+  background: #064e3b;
+  color: #a7f3d0;
+}
+
+.app-shell.dark-mode .mobile-onroute-status.charging {
+  background: #172554;
+  color: #93c5fd;
+}
+
+.app-shell.dark-mode .mobile-onroute-status.offline {
+  background: #1e293b;
+  color: #94a3b8;
+}
+
+.app-shell.dark-mode .mobile-onroute-status.sc {
+  background: #4c0519;
+  color: #fecdd3;
+}
+
+.app-shell.dark-mode .mobile-onroute-seats {
+  color: #cbd5e1;
+}
+
+.app-shell.dark-mode .mobile-onroute-wp-btn {
+  background: #172554;
+  border-color: #3b82f6;
+  color: #93c5fd;
+}
+
+.app-shell.dark-mode .mobile-onroute-wp-btn.is-active {
+  background: #4f46e5;
+  border-color: #6366f1;
+  color: #ffffff;
+}
+
+.app-shell.dark-mode .mobile-onroute-wp-btn:disabled {
+  background: #1e293b;
+  border-color: #334155;
+  color: #64748b;
+}
+
+.app-shell.dark-mode .disclaimer-mini-btn {
+  background: rgba(15, 23, 42, 0.92);
+  border-color: #334155;
+  color: #cbd5e1;
+}
+
+.app-shell.dark-mode .consent-banner {
+  background: #0f172a;
+  border-color: #334155;
+  color: #e2e8f0;
+}
+
+.app-shell.dark-mode .consent-banner-text {
+  color: #94a3b8;
+}
+
+.app-shell.dark-mode .consent-banner-text strong {
+  color: #f8fafc;
+}
+
+.app-shell.dark-mode .consent-btn-decline {
+  background: #1e293b;
+  border-color: #334155;
+  color: #cbd5e1;
+}
+
+.app-shell.dark-mode .consent-btn-accept {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+}
+
+.app-shell.dark-mode .disclaimer-modal {
+  background: #0f172a;
+  color: #f8fafc;
+  border: 1px solid #334155;
+  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.65);
+}
+
+.app-shell.dark-mode .disclaimer-modal ul,
+.app-shell.dark-mode .tesla-muted,
+.app-shell.dark-mode .tesla-section h4 {
+  color: #cbd5e1;
+}
+
+.app-shell.dark-mode .settings-theme-card,
+.app-shell.dark-mode .settings-margin-box,
+.app-shell.dark-mode .tesla-master-toggle,
+.app-shell.dark-mode .tesla-telemetry-meta {
+  background: #162032;
+  border-color: #263449;
+  color: #f8fafc;
+}
+
+.app-shell.dark-mode .settings-theme-label,
+.app-shell.dark-mode .settings-section-heading,
+.app-shell.dark-mode .settings-margin-header strong {
+  color: #f8fafc;
+}
+
+.app-shell.dark-mode .settings-theme-label span,
+.app-shell.dark-mode .settings-margin-header span {
+  color: #94a3b8;
+}
+
+.app-shell.dark-mode .settings-segmented {
+  background: #0f172a;
+}
+
+.app-shell.dark-mode .settings-segmented button {
+  color: #94a3b8;
+}
+
+.app-shell.dark-mode .settings-segmented button.selected {
+  background: #2563eb;
+  color: #ffffff;
+}
+
+.app-shell.dark-mode .settings-margin-btn,
+.app-shell.dark-mode .tesla-btn-ghost,
+.app-shell.dark-mode .tesla-vehicle-row select {
+  background: #1e293b;
+  border-color: #334155;
+  color: #e2e8f0;
+}
+
+.app-shell.dark-mode .settings-margin-btn.selected {
+  background: #2563eb;
+  border-color: #3b82f6;
+  color: #ffffff;
+}
+
+.app-shell.dark-mode .tesla-section {
+  border-top-color: #1e293b;
+}
+
+.app-shell.dark-mode .tesla-safety-note,
+.app-shell.dark-mode .tesla-wake-box {
+  background: #451a03;
+  border-color: #92400e;
+  color: #fde68a;
+}
+
+.app-shell.dark-mode .tesla-active-pill {
+  background: #172554;
+  border-color: #1d4ed8;
+  color: #bfdbfe;
+}
+
+.app-shell.dark-mode .tesla-btn-primary {
+  background: #2563eb;
+  color: #ffffff;
+}
+
+.app-shell.dark-mode .tesla-btn-wake {
+  background: #78350f;
+  border-color: #d97706;
+  color: #fef3c7;
+}
+
+.app-shell.dark-mode .tesla-feedback.error {
+  background: #450a0a;
+  border-color: #991b1b;
+  color: #fecaca;
+}
+
+.app-shell.dark-mode .tesla-feedback.info {
+  background: #052e16;
+  border-color: #166534;
+  color: #bbf7d0;
 }

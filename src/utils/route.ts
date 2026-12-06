@@ -6,6 +6,7 @@ import type {
   RouteOption,
   RoutePoint,
   RouteSection,
+  SafetyMarginPct,
   VehicleChargeState,
 } from '../types';
 import { calcDistanceKm, isTeslaStation } from './geo';
@@ -574,8 +575,17 @@ export function pickRecommendedOnRouteStation(
   return sorted[0]?.statId ?? null;
 }
 
-export const RANGE_SAFETY_MARGIN_PCT = 10;
+export const RANGE_SAFETY_MARGIN_PCT: SafetyMarginPct = 10;
+export const SAFETY_MARGIN_OPTIONS: readonly SafetyMarginPct[] = [5, 10, 15, 20];
 export const DEFAULT_ARRIVAL_RESERVE_PCT = 10;
+
+export function normalizeSafetyMarginPct(value: unknown): SafetyMarginPct {
+  const num = Number(value);
+  if (num === 5 || num === 10 || num === 15 || num === 20) {
+    return num;
+  }
+  return RANGE_SAFETY_MARGIN_PCT;
+}
 
 /**
  * Recommends a reachable on-route charging stop when the vehicle's safety-adjusted
@@ -589,7 +599,7 @@ export function evaluateRangeBasedRecommendation(
   const estRangeKm = Math.max(0, Math.round(Number(vehicle.estRangeKm) || 0));
   const rawBat = Number(vehicle.batteryLevel) || 0;
   const batteryLevel = rawBat > 0 ? Math.max(1, Math.min(100, rawBat)) : 0;
-  const safetyMarginPct = RANGE_SAFETY_MARGIN_PCT;
+  const safetyMarginPct = normalizeSafetyMarginPct(vehicle.safetyMarginPct);
   const reservePct = Math.max(
     10,
     Math.min(40, Math.round(Number(vehicle.reservePct) || DEFAULT_ARRIVAL_RESERVE_PCT)),

@@ -19,6 +19,7 @@ interface NaverMapProps {
   userLocation: Coordinates | null;
   centerTarget: { coords: Coordinates; zoom?: number; seq: number };
   isVisible?: boolean;
+  darkMode?: boolean;
   onSelectStation: (station: NacsStationWithDistance) => void;
   onMapClick?: () => void;
   activeRoute?: ActiveRoute | null;
@@ -317,6 +318,7 @@ export function NaverMap({
   userLocation,
   centerTarget,
   isVisible = true,
+  darkMode = false,
   onSelectStation,
   onMapClick,
   activeRoute = null,
@@ -481,6 +483,20 @@ export function NaverMap({
   }, [sdkStatus, centerTarget]);
 
   useEffect(() => {
+    if (sdkStatus !== 'ready' || !mapRef.current) return;
+    const panes = mapRef.current.getPanes?.();
+    const tilePane =
+      panes?.tileLayer ??
+      (panes?.mapPane &&
+      (!panes.overlayLayer || !panes.mapPane.contains(panes.overlayLayer))
+        ? panes.mapPane
+        : null);
+    if (tilePane) {
+      tilePane.setAttribute('data-nacs-tile-pane', 'true');
+    }
+  }, [sdkStatus, darkMode]);
+
+  useEffect(() => {
     if (sdkStatus !== 'ready' || !mapRef.current || !window.naver?.maps || !isVisible) return;
     const { maps } = window.naver;
     const rafId = window.requestAnimationFrame(() => {
@@ -635,7 +651,7 @@ export function NaverMap({
     const outline = new maps.Polyline({
       map,
       path: latLngPath,
-      strokeColor: '#ffffff',
+      strokeColor: darkMode ? '#0f172a' : '#ffffff',
       strokeWeight: 9,
       strokeOpacity: 0.9,
       strokeLineCap: 'round',
@@ -645,7 +661,7 @@ export function NaverMap({
     const innerLine = new maps.Polyline({
       map,
       path: latLngPath,
-      strokeColor: '#2563eb',
+      strokeColor: darkMode ? '#38bdf8' : '#2563eb',
       strokeWeight: 5.5,
       strokeOpacity: 0.95,
       strokeLineCap: 'round',
@@ -683,7 +699,7 @@ export function NaverMap({
       }
       routePolylinesRef.current = [];
     };
-  }, [sdkStatus, activeRoute]);
+  }, [sdkStatus, activeRoute, darkMode]);
 
   useEffect(() => {
     if (sdkStatus !== 'ready' || !mapRef.current || !window.naver?.maps) return;
@@ -879,7 +895,7 @@ export function NaverMap({
     >
       <div
         ref={containerRef}
-        className={`map-canvas ${pickTarget ? 'pick-mode' : ''} ${onMapContextSelect ? 'route-context-enabled' : ''}`}
+        className={`map-canvas ${pickTarget ? 'pick-mode' : ''} ${onMapContextSelect ? 'route-context-enabled' : ''} ${darkMode ? 'dark-map' : ''}`}
       />
       {sdkStatus === 'loading' && (
         <div className="map-loading-overlay">네이버 지도를 불러오는 중...</div>

@@ -11,6 +11,7 @@ import {
   RefreshCw,
   Route,
   Search,
+  Settings,
   ShieldAlert,
   X,
 } from 'lucide-react';
@@ -50,6 +51,7 @@ import {
   isHighwayRestAreaStation,
   isOppositeDirectionRestArea,
   measureStationOnRoute,
+  normalizeSafetyMarginPct,
   parseSharedRouteFromSearch,
   pickRecommendedOnRouteStation,
 } from './utils/route';
@@ -261,14 +263,25 @@ function insertWaypointInOrder(
 
 const VEHICLE_STATE_STORAGE_KEY = 'ct_nacs_vehicle_state_v1';
 const TESLA_SESSION_STORAGE_KEY = 'ct_nacs_tesla_session_v1';
+const THEME_STORAGE_KEY = 'ct_nacs_theme_v1';
 
 const DEFAULT_VEHICLE_STATE: VehicleChargeState = {
   enabled: false,
   source: 'tesla',
   batteryLevel: 0,
   estRangeKm: 0,
+  safetyMarginPct: 10,
   reservePct: 10,
 };
+
+function loadStoredDarkMode(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(THEME_STORAGE_KEY) === 'dark';
+  } catch {
+    return false;
+  }
+}
 
 function loadStoredVehicleState(): VehicleChargeState {
   if (typeof window === 'undefined') return DEFAULT_VEHICLE_STATE;
@@ -276,8 +289,9 @@ function loadStoredVehicleState(): VehicleChargeState {
     const raw = window.localStorage.getItem(VEHICLE_STATE_STORAGE_KEY);
     if (!raw) return DEFAULT_VEHICLE_STATE;
     const parsed = JSON.parse(raw) as Partial<VehicleChargeState>;
+    const safetyMarginPct = normalizeSafetyMarginPct(parsed.safetyMarginPct);
     if (parsed.source !== 'tesla' || !parsed.estRangeKm || !parsed.batteryLevel) {
-      return DEFAULT_VEHICLE_STATE;
+      return { ...DEFAULT_VEHICLE_STATE, safetyMarginPct };
     }
     return {
       ...DEFAULT_VEHICLE_STATE,
@@ -286,6 +300,7 @@ function loadStoredVehicleState(): VehicleChargeState {
       source: 'tesla',
       batteryLevel: Number(parsed.batteryLevel),
       estRangeKm: Number(parsed.estRangeKm),
+      safetyMarginPct,
       reservePct: 10,
     };
   } catch {
@@ -333,6 +348,17 @@ export function App() {
   const [analyticsConsent, setAnalyticsConsent] = useState<AnalyticsConsent>(() =>
     getStoredConsent(),
   );
+  const [darkMode, setDarkMode] = useState<boolean>(() => loadStoredDarkMode());
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, darkMode ? 'dark' : 'light');
+    } catch {
+      // Ignore storage errors.
+    }
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset.theme = darkMode ? 'dark' : 'light';
+    }
+  }, [darkMode]);
   const [disclaimerDismissed, setDisclaimerDismissed] = useState(() => {
     try {
       return window.localStorage.getItem('ct_nacs_disclaimer_dismissed') === '1';
@@ -1568,7 +1594,7 @@ export function App() {
   }, []);
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${darkMode ? 'dark-mode' : ''}`}>
       {splashPhase !== 'gone' && (
         <div
           className={`intro-splash ${splashPhase === 'leaving' ? 'is-leaving' : ''}`}
@@ -1589,22 +1615,13 @@ export function App() {
       )}
       <header className="top-bar">
         <div className="brand">
-          <button
-            type="button"
-            className="brand-icon-btn"
-            onClick={() => setShowTeslaModal(true)}
-            aria-label="테슬라 차량 연동 설정 열기"
-            title="테슬라 차량 연동 (실험실)"
-          >
-            <img
-              src={`${import.meta.env.BASE_URL}icon-192.png?v=2`}
-              alt="CT-NACS-MAP 아이콘"
-              className="brand-icon-img"
-              width={34}
-              height={34}
-            />
-            {vehicleState.enabled && <span className="brand-link-dot" aria-hidden="true" />}
-          </button>
+          <img
+            src={`${import.meta.env.BASE_URL}icon-192.png?v=2`}
+            alt="CT-NACS-MAP 아이콘"
+            className="brand-icon-img"
+            width={34}
+            height={34}
+          />
           <div>
             <div className="brand-title-row">
               <h1>CT-NACS-MAP</h1>
@@ -1685,6 +1702,16 @@ export function App() {
               <List size={15} /> 목록 ({stationsWithDistance.length})
             </button>
           </div>
+          <button
+            type="button"
+            className="settings-btn"
+            onClick={() => setShowTeslaModal(true)}
+            title="설정 (다크 모드 · 테슬라 차량 연동)"
+            aria-label="설정 열기"
+          >
+            <Settings size={15} />
+            {vehicleState.enabled && <span className="settings-active-dot" aria-hidden="true" />}
+          </button>
         </div>
       </header>
 
@@ -1895,6 +1922,7 @@ export function App() {
             userLocation={userLocation}
             centerTarget={centerTarget}
             isVisible={mobileView === 'map'}
+            darkMode={darkMode}
             onSelectStation={handleSelectStation}
             onMapClick={handleCloseStation}
             activeRoute={activeRoute}
@@ -2332,9 +2360,11 @@ export function App() {
       {showTeslaModal && (
         <TeslaLinkModal
           apiBase={STATUS_API_BASE}
+          darkMode={darkMode}
           vehicleState={vehicleState}
           teslaSessionId={teslaSessionId}
           oauthNotice={teslaOAuthNotice}
+          onChangeDarkMode={setDarkMode}
           onChangeVehicleState={setVehicleState}
           onClearSession={() => setTeslaSessionId(null)}
           onClose={() => {
