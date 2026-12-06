@@ -1109,6 +1109,7 @@ export function App() {
       setPickTarget(null);
       setMapContextPrompt(null);
       setActiveRoute(null);
+      setRouteWaypoints([]);
       setRouteError(null);
       return;
     }
@@ -1127,25 +1128,31 @@ export function App() {
   const handleChangeStart = useCallback(
     (point: RoutePoint | null) => {
       setRouteStart(point);
+      setRouteWaypoints([]);
+      setRecommendations([]);
+      setShowRecsManually(false);
       if (point && routeGoal) {
-        void requestRoute(point, routeGoal, routeWaypoints, routeOption);
+        void requestRoute(point, routeGoal, [], routeOption);
       } else {
         setActiveRoute(null);
       }
     },
-    [routeGoal, routeWaypoints, routeOption, requestRoute],
+    [routeGoal, routeOption, requestRoute],
   );
 
   const handleChangeGoal = useCallback(
     (point: RoutePoint | null) => {
       setRouteGoal(point);
+      setRouteWaypoints([]);
+      setRecommendations([]);
+      setShowRecsManually(false);
       if (routeStart && point) {
-        void requestRoute(routeStart, point, routeWaypoints, routeOption);
+        void requestRoute(routeStart, point, [], routeOption);
       } else {
         setActiveRoute(null);
       }
     },
-    [routeStart, routeWaypoints, routeOption, requestRoute],
+    [routeStart, routeOption, requestRoute],
   );
 
   const handleSwapRoutePoints = useCallback(() => {
@@ -1153,12 +1160,15 @@ export function App() {
     const nextGoal = routeStart;
     setRouteStart(nextStart);
     setRouteGoal(nextGoal);
+    setRouteWaypoints([]);
+    setRecommendations([]);
+    setShowRecsManually(false);
     if (nextStart && nextGoal) {
-      void requestRoute(nextStart, nextGoal, routeWaypoints, routeOption);
+      void requestRoute(nextStart, nextGoal, [], routeOption);
     } else {
       setActiveRoute(null);
     }
-  }, [routeStart, routeGoal, routeWaypoints, routeOption, requestRoute]);
+  }, [routeStart, routeGoal, routeOption, requestRoute]);
 
   const handleRemoveWaypoint = useCallback(
     (index: number) => {
@@ -1217,9 +1227,12 @@ export function App() {
       const nextGoal = target === 'goal' ? initialPoint : routeGoal;
       if (target === 'start') setRouteStart(initialPoint);
       if (target === 'goal') setRouteGoal(initialPoint);
+      setRouteWaypoints([]);
+      setRecommendations([]);
+      setShowRecsManually(false);
 
       if (nextStart && nextGoal) {
-        void requestRoute(nextStart, nextGoal, routeWaypoints, routeOption);
+        void requestRoute(nextStart, nextGoal, [], routeOption);
       }
 
       if (STATUS_API_BASE) {
@@ -1252,7 +1265,7 @@ export function App() {
           });
       }
     },
-    [pickTarget, routeStart, routeGoal, routeWaypoints, routeOption, requestRoute],
+    [pickTarget, routeStart, routeGoal, routeOption, requestRoute],
   );
 
   const handleMapContextSelect = useCallback(
@@ -1338,9 +1351,12 @@ export function App() {
       }
       if (role === 'start') setRouteStart(chosenPoint);
       if (role === 'goal') setRouteGoal(chosenPoint);
+      setRouteWaypoints([]);
+      setRecommendations([]);
+      setShowRecsManually(false);
 
       if (nextStart && nextGoal) {
-        void requestRoute(nextStart, nextGoal, routeWaypoints, routeOption);
+        void requestRoute(nextStart, nextGoal, [], routeOption);
       }
     },
     [
@@ -1348,7 +1364,6 @@ export function App() {
       routeStart,
       routeGoal,
       userLocation,
-      routeWaypoints,
       routeOption,
       requestRoute,
     ],
@@ -1566,6 +1581,9 @@ export function App() {
         statId: station.statId,
       };
       setRouteGoal(nextGoal);
+      setRouteWaypoints([]);
+      setRecommendations([]);
+      setShowRecsManually(false);
       setRouteModeOpen(true);
       setPickTarget(null);
       const effectiveStart =
@@ -1575,10 +1593,10 @@ export function App() {
         setRouteStart(effectiveStart);
       }
       if (effectiveStart) {
-        void requestRoute(effectiveStart, nextGoal, routeWaypoints, routeOption);
+        void requestRoute(effectiveStart, nextGoal, [], routeOption);
       }
     },
-    [routeStart, userLocation, routeWaypoints, routeOption, requestRoute],
+    [routeStart, userLocation, routeOption, requestRoute],
   );
 
   useEffect(() => {
