@@ -43,6 +43,7 @@ import {
   calcDistanceKm,
   formatDistance,
   getOperatorShortName,
+  isMobileDevice,
   isTeslaStation,
 } from './utils/geo';
 import {
@@ -351,6 +352,9 @@ function App() {
 
   const [userLocation, setUserLocation] = useState<Coordinates | null>(null);
   const [gpsStatus, setGpsStatus] = useState<'idle' | 'locating' | 'ready' | 'error'>('idle');
+  const [requestLocationOnLoad] = useState(isMobileDevice);
+  const showLocationNotice =
+    !userLocation && (gpsStatus === 'error' || (requestLocationOnLoad && gpsStatus === 'idle'));
   const [gpsPermission, setGpsPermission] = useState<'unknown' | 'prompt' | 'granted' | 'denied'>(
     'unknown',
   );
@@ -753,6 +757,8 @@ function App() {
 
   useEffect(() => {
     void loadDataset();
+    if (!requestLocationOnLoad) return;
+
     const shouldMoveMapOnGps = !initialSharedRoute;
 
     let permissionStatus: PermissionStatus | null = null;
@@ -790,7 +796,7 @@ function App() {
     return () => {
       permissionStatus?.removeEventListener('change', handlePermChange);
     };
-  }, [loadDataset, requestGps, initialSharedRoute]);
+  }, [loadDataset, requestGps, initialSharedRoute, requestLocationOnLoad]);
 
   useEffect(() => {
     const AUTO_REFRESH_MS = 60_000;
@@ -1904,7 +1910,7 @@ function App() {
         </div>
       </header>
 
-      {(dataset?.isSample || (!userLocation && gpsStatus !== 'locating') || dataError) && (
+      {(dataset?.isSample || showLocationNotice || dataError) && (
         <div className="notice-strip">
           {dataset?.isSample && (
             <div className="notice-pill sample">
@@ -1912,7 +1918,7 @@ function App() {
               전국 실데이터로 전환됩니다.
             </div>
           )}
-          {!userLocation && gpsStatus !== 'locating' && (
+          {showLocationNotice && (
             <div className={`notice-pill ${gpsPermission === 'denied' ? 'warn' : 'gps-request'}`}>
               <Crosshair size={14} />
               <span>
