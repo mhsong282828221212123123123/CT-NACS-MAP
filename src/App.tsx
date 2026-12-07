@@ -1993,6 +1993,9 @@ export function App() {
               >
                 외부인 개방
               </button>
+              <a className="brand-ext-link" href={`${import.meta.env.BASE_URL}guide/`}>
+                지도 이용 안내
+              </a>
             </div>
           </div>
 
