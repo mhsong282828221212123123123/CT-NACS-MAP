@@ -263,6 +263,7 @@ function insertWaypointInOrder(
 
 const VEHICLE_STATE_STORAGE_KEY = 'ct_nacs_vehicle_state_v1';
 const TESLA_SESSION_STORAGE_KEY = 'ct_nacs_tesla_session_v1';
+const EXPLORER_UI_KEY = 'ct_nacs_explorer_ui_v1';
 const THEME_STORAGE_KEY = 'ct_nacs_theme_v1';
 const VEHICLE_AUTO_REFRESH_MS = 30 * 60 * 1000;
 
@@ -349,6 +350,22 @@ export function App() {
   const [analyticsConsent, setAnalyticsConsent] = useState<AnalyticsConsent>(() =>
     getStoredConsent(),
   );
+  const [explorerUi, setExplorerUi] = useState(() => {
+    try {
+      return localStorage.getItem(EXPLORER_UI_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [filtersExpanded, setFiltersExpanded] = useState(false);
+  function changeExplorerUi(enabled: boolean) {
+    setExplorerUi(enabled);
+    try {
+      localStorage.setItem(EXPLORER_UI_KEY, enabled ? '1' : '0');
+    } catch {
+      // The preference still applies for the current session.
+    }
+  }
   const [darkMode, setDarkMode] = useState<boolean>(() => loadStoredDarkMode());
   useEffect(() => {
     try {
@@ -1753,7 +1770,7 @@ export function App() {
   }, []);
 
   return (
-    <div className={`app-shell ${darkMode ? 'dark-mode' : ''}`}>
+    <div className={`app-shell ${explorerUi ? 'explorer-ui' : ''} ${darkMode ? 'dark-mode' : ''}`}>
       {splashPhase !== 'gone' && (
         <div
           className={`intro-splash ${splashPhase === 'leaving' ? 'is-leaving' : ''}`}
@@ -1911,7 +1928,18 @@ export function App() {
 
       <main className="main-layout">
         <aside className={`sidebar ${mobileView === 'list' ? 'mobile-visible' : ''}`}>
-          <div className="search-filter-box">
+          <div className={`search-filter-box ${explorerUi && !filtersExpanded ? 'filters-collapsed' : ''}`}>
+            {explorerUi && (
+              <div className="explorer-heading">
+                <h2>충전소 찾기</h2>
+                <button type="button" aria-expanded={filtersExpanded}
+                  onClick={() => setFiltersExpanded(!filtersExpanded)}>
+                  필터 {filtersExpanded ? '접기' : '열기'}
+                  <strong>{[filters.type !== 'all', filters.onlySupercharger, filters.excludeSupercharger,
+                    filters.onlyAvailable, filters.onlyFreeParking, filters.onlyPublic].filter(Boolean).length}</strong>
+                </button>
+              </div>
+            )}
             <label className="search-input-wrap">
               <Search size={16} />
               <input
@@ -1999,6 +2027,7 @@ export function App() {
             </div>
           </div>
 
+          {explorerUi && <div className="explorer-results">검색 결과 <strong>{stationsWithDistance.length}곳</strong></div>}
           <div className="station-list">
             {loadingData ? (
               <div className="empty-state">충전소 데이터를 불러오는 중입니다...</div>
@@ -2526,6 +2555,8 @@ export function App() {
 
       {showTeslaModal && (
         <TeslaLinkModal
+          explorerUi={explorerUi}
+          onChangeExplorerUi={changeExplorerUi}
           apiBase={STATUS_API_BASE}
           darkMode={darkMode}
           vehicleState={vehicleState}

@@ -3756,3 +3756,55 @@ body,
   border-color: #166534;
   color: #bbf7d0;
 }
+
+.explorer-ui {
+  --explorer-accent: #00685f;
+  --explorer-surface: #eef5f4;
+  --explorer-text: #16423e;
+}
+.explorer-ui.dark-mode {
+  --explorer-accent: #78dfcc;
+  --explorer-surface: #15292c;
+  --explorer-text: #daeee9;
+}
+.explorer-ui .top-bar { background: #123432; }
+.explorer-ui .search-filter-box { padding: 14px; gap: 10px; }
+.explorer-heading, .explorer-results {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--explorer-text);
+}
+.explorer-heading h2 { margin: 0; font-size: 20px; letter-spacing: -.04em; }
+.explorer-heading button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--explorer-surface);
+  color: var(--explorer-text);
+  cursor: pointer;
+}
+.explorer-heading button strong { color: var(--explorer-accent); }
+.explorer-ui .filters-collapsed .chip-row { display: none; }
+.explorer-ui .search-input-wrap { min-height: 44px; box-sizing: border-box; }
+.explorer-ui .search-input-wrap:focus-within { outline: 2px solid var(--explorer-accent); }
+.explorer-ui .chip { min-height: 36px; }
+.explorer-results {
+  padding: 8px 14px;
+  font-size: 13px;
+  background: var(--explorer-surface);
+}
+.explorer-ui .station-list { background: var(--explorer-surface); padding: 0 10px 12px; }
+.explorer-ui .station-card { padding: 14px; }
+.explorer-ui .station-card-name { font-size: 16px; }
+.explorer-ui .station-card.selected {
+  border-color: var(--explorer-accent);
+  box-shadow: inset 4px 0 var(--explorer-accent);
+}
+@media (max-height: 600px) {
+  .explorer-ui .search-filter-box { max-height: 38vh; overflow-y: auto; flex-shrink: 0; }
+}

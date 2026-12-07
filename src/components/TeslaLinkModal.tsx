@@ -22,6 +22,8 @@ import { SAFETY_MARGIN_OPTIONS, normalizeSafetyMarginPct } from '../utils/route'
 
 interface TeslaLinkModalProps {
   apiBase: string;
+  explorerUi: boolean;
+  onChangeExplorerUi: (enabled: boolean) => void;
   darkMode: boolean;
   vehicleState: VehicleChargeState;
   teslaSessionId: string | null;
@@ -45,6 +47,8 @@ function formatFetchedTime(iso?: string): string {
 
 export function TeslaLinkModal({
   apiBase,
+  explorerUi,
+  onChangeExplorerUi,
   darkMode,
   vehicleState,
   teslaSessionId,
@@ -309,6 +313,15 @@ export function TeslaLinkModal({
             </button>
           </div>
         </div>
+
+        <section className="tesla-section">
+          <h3 className="settings-section-heading">실험실</h3>
+          <label className="tesla-master-toggle">
+            <input type="checkbox" checked={explorerUi}
+              onChange={(event) => onChangeExplorerUi(event.target.checked)} />
+            <span>새 충전소 탐색 UI 사용</span>
+          </label>
+        </section>
 
         <section className="tesla-section">
           <h3 className="settings-section-heading">
