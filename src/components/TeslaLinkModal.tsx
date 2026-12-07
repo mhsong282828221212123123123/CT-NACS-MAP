@@ -158,7 +158,6 @@ export function TeslaLinkModal({
           chargingState: payload.chargingState,
           chargeLimitSoc: payload.chargeLimitSoc,
           safetyMarginPct: normalizeSafetyMarginPct(prev.safetyMarginPct),
-          reservePct: 10,
           fetchedAt: payload.fetchedAt,
         }));
         setApiInfo('실시간 차량 충전 상태를 반영했습니다.');
@@ -255,7 +254,6 @@ export function TeslaLinkModal({
       batteryLevel: 0,
       estRangeKm: 0,
       safetyMarginPct: currentMargin,
-      reservePct: 10,
     });
   };
 
@@ -338,7 +336,7 @@ export function TeslaLinkModal({
               <div className="settings-margin-box">
                 <div className="settings-margin-header">
                   <strong>주행 안전마진</strong>
-                  <span>기본 10% · 도착 시 배터리 10% 이상 유지</span>
+                  <span>도착 시 남길 최소 배터리</span>
                 </div>
                 <div className="settings-margin-group" role="group" aria-label="주행 안전마진 선택">
                   {SAFETY_MARGIN_OPTIONS.map((opt) => (
@@ -362,8 +360,7 @@ export function TeslaLinkModal({
               <div className="tesla-safety-note">
                 <Info size={14} aria-hidden="true" />
                 <div className="tesla-summary-lines">
-                  <p>목적지와 추천 충전소에는 <strong>배터리 10% 이상</strong> 남기도록 계산합니다.</p>
-                  <p>고속 주행과 기온 변화를 고려해 <strong>안전마진 {currentMargin}%</strong>를 반영합니다.</p>
+                  <p>목적지와 추천 충전소에 도착할 때 <strong>배터리 {currentMargin}% 이상</strong> 남기도록 계산합니다.</p>
                 </div>
               </div>
             </>
@@ -378,8 +375,7 @@ export function TeslaLinkModal({
                   <span>예상 주행거리 <strong>{vehicleState.estRangeKm}km</strong></span>
                 </p>
                 <p className="tesla-summary-metrics">
-                  <span>안전마진 <strong>{currentMargin}%</strong></span>
-                  <span>도착 배터리 <strong>최소 10%</strong></span>
+                  <span>도착 안전마진 <strong>{currentMargin}%</strong></span>
                 </p>
                 {vehicleState.vehicleName && (
                   <p className="tesla-summary-vehicle">{vehicleState.vehicleName}</p>

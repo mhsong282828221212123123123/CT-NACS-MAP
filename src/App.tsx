@@ -286,7 +286,6 @@ const DEFAULT_VEHICLE_STATE: VehicleChargeState = {
   batteryLevel: 0,
   estRangeKm: 0,
   safetyMarginPct: 10,
-  reservePct: 10,
 };
 
 function loadStoredDarkMode(): boolean {
@@ -316,7 +315,6 @@ function loadStoredVehicleState(): VehicleChargeState {
       batteryLevel: Number(parsed.batteryLevel),
       estRangeKm: Number(parsed.estRangeKm),
       safetyMarginPct,
-      reservePct: 10,
     };
   } catch {
     return DEFAULT_VEHICLE_STATE;
@@ -543,7 +541,6 @@ export function App() {
           chargingState: payload.chargingState,
           chargeLimitSoc: payload.chargeLimitSoc,
           safetyMarginPct: normalizeSafetyMarginPct(prev.safetyMarginPct),
-          reservePct: 10,
           fetchedAt: payload.fetchedAt,
         }));
         showVehicleNote(silent ? '배터리 자동 갱신됨' : '최신 상태 반영됨');
@@ -2091,7 +2088,7 @@ export function App() {
             onSelectStation={handleSelectStation}
             onMapClick={handleCloseStation}
             estimatedZeroKm={rangeAdvice?.active ? rangeAdvice.estRangeKm : null}
-            reachableKm={rangeAdvice?.active ? Math.max(0, rangeAdvice.effectiveRangeKm - rangeAdvice.reserveKm) : null}
+            reachableKm={rangeAdvice?.active ? rangeAdvice.reachableKm : null}
             activeRoute={activeRoute}
             routeStart={routeModeOpen ? routeStart : null}
             routeGoal={routeModeOpen ? routeGoal : null}

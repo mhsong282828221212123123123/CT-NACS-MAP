@@ -691,8 +691,7 @@ export function RoutePanel({
                   if (rangeAdvice.unreachableWarning) {
                     return (
                       <span>
-                        ⚠️ {batteryPrefix} · 안전마진 {rangeAdvice.safetyMarginPct}%·도착{' '}
-                        {rangeAdvice.reservePct}% 여유 내 경로상 충전소 없음
+                        ⚠️ {batteryPrefix} · 도착 배터리 {rangeAdvice.safetyMarginPct}%를 남길 수 있는 경로상 충전소 없음
                       </span>
                     );
                   }
@@ -700,7 +699,7 @@ export function RoutePanel({
                     return (
                       <span>
                         ⚡ {batteryPrefix} · <strong>{rangeAdvice.recommendedStationName}</strong>{' '}
-                        추천 (안전마진 {rangeAdvice.safetyMarginPct}% 포함 도착 약{' '}
+                        추천 (도착 예상{' '}
                         {rangeAdvice.arrivalAtRecommendedSocPct}% /{' '}
                         {rangeAdvice.arrivalAtRecommendedKm}km)
                       </span>
@@ -709,24 +708,22 @@ export function RoutePanel({
                   if (rangeAdvice.needsCharge) {
                     return (
                       <span>
-                        ⚡ {batteryPrefix} · 경로 중간 충전 권장 (안전마진{' '}
-                        {rangeAdvice.safetyMarginPct}% 포함 직행 시 약 {rangeAdvice.arrivalSocPct}% /{' '}
+                        ⚡ {batteryPrefix} · 경로 중간 충전 권장 (직행 시 예상 {rangeAdvice.arrivalSocPct}% /{' '}
                         {rangeAdvice.arrivalRangeKm}km)
                       </span>
                     );
                   }
                   return (
                     <span>
-                      ⚡ {batteryPrefix} · 충전 없이 도착 가능 (안전마진{' '}
-                      {rangeAdvice.safetyMarginPct}% 포함 도착 약 {rangeAdvice.arrivalSocPct}% /{' '}
+                      ⚡ {batteryPrefix} · 충전 없이 도착 가능 (도착 예상 {rangeAdvice.arrivalSocPct}% /{' '}
                       {rangeAdvice.arrivalRangeKm}km)
                     </span>
                   );
                 })()}
                 <small className="route-range-note">
-                  초록 · {rangeAdvice.effectiveRangeKm - rangeAdvice.reserveKm >= activeRoute.summary.distance / 1000
+                  초록 · {rangeAdvice.reachableKm >= activeRoute.summary.distance / 1000
                     ? '목적지까지 주행 가능 예상'
-                    : `출발 후 약 ${Math.max(0, rangeAdvice.effectiveRangeKm - rangeAdvice.reserveKm)}km까지 여유 확보 · 이후 주황은 충전 권장`}
+                    : `출발 후 약 ${Math.round(rangeAdvice.reachableKm)}km까지 여유 확보 · 이후 주황은 충전 권장`}
                   {activeRoute.summary.distance > rangeAdvice.estRangeKm * 1000 &&
                     ` · 출발 후 약 ${rangeAdvice.estRangeKm}km부터 빨강 (예상 배터리 0% 이후)`}
                 </small>

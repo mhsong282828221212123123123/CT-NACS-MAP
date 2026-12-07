@@ -70,7 +70,6 @@ export interface VehicleChargeState {
   chargingState?: string;
   chargeLimitSoc?: number;
   safetyMarginPct: SafetyMarginPct;
-  reservePct: number;
   fetchedAt?: string;
 }
 
@@ -78,10 +77,8 @@ export interface OnRouteRangeAdvice {
   active: boolean;
   needsCharge: boolean;
   estRangeKm: number;
-  effectiveRangeKm: number;
   safetyMarginPct: number;
-  reservePct: number;
-  reserveKm: number;
+  reachableKm: number;
   routeKm: number;
   arrivalRangeKm: number;
   arrivalSocPct: number;
