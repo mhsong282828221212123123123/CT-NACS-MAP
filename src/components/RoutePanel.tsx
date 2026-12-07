@@ -723,6 +723,11 @@ export function RoutePanel({
                     </span>
                   );
                 })()}
+                <small className="route-range-note">
+                  초록 · {rangeAdvice.effectiveRangeKm - rangeAdvice.reserveKm >= activeRoute.summary.distance / 1000
+                    ? '목적지까지 주행 가능 예상'
+                    : `출발 후 약 ${Math.max(0, rangeAdvice.effectiveRangeKm - rangeAdvice.reserveKm)}km까지 주행 가능 예상 · 주황 구간은 충전 권장`}
+                </small>
                 {vehicleRefreshNote && (
                   <small className="route-range-note">{vehicleRefreshNote}</small>
                 )}

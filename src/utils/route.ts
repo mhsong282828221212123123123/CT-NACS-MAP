@@ -11,6 +11,27 @@ import type {
 } from '../types';
 import { calcDistanceKm, isTeslaStation } from './geo';
 
+/** Follow the road geometry up to a fraction of the routed driving distance. */
+export function reachableRoutePath(path: ActiveRoute['path'], fraction: number): ActiveRoute['path'] {
+  if (path.length < 2 || !(fraction > 0)) return [];
+  if (fraction >= 1) return path;
+  const lengths = path.slice(1).map(([lng, lat], i) =>
+    calcDistanceKm({ lng: path[i][0], lat: path[i][1] }, { lng, lat }),
+  );
+  let remaining = lengths.reduce((sum, length) => sum + length, 0) * fraction;
+  for (let i = 0; i < lengths.length; i++) {
+    const length = lengths[i];
+    if (length > 0 && remaining <= length) {
+      const [lng, lat] = path[i];
+      const [nextLng, nextLat] = path[i + 1];
+      const t = remaining / length;
+      return [...path.slice(0, i + 1), [lng + (nextLng - lng) * t, lat + (nextLat - lat) * t]];
+    }
+    remaining -= length;
+  }
+  return path;
+}
+
 export const ON_ROUTE_MAX_KM = 0.3;
 export const MAX_ROUTE_WAYPOINTS = 3;
 

@@ -1045,7 +1045,7 @@ export function App() {
   const rangeAdvice = useMemo(
     () =>
       activeRoute && routeIndex && vehicleState.enabled
-        ? evaluateRangeBasedRecommendation(onRouteStations, routeIndex.totalKm, vehicleState)
+        ? evaluateRangeBasedRecommendation(onRouteStations, activeRoute.summary.distance / 1000 || routeIndex.totalKm, vehicleState)
         : null,
     [activeRoute, routeIndex, onRouteStations, vehicleState],
   );
@@ -2081,6 +2081,7 @@ export function App() {
             darkMode={darkMode}
             onSelectStation={handleSelectStation}
             onMapClick={handleCloseStation}
+            reachableKm={rangeAdvice?.active ? Math.max(0, rangeAdvice.effectiveRangeKm - rangeAdvice.reserveKm) : null}
             activeRoute={activeRoute}
             routeStart={routeModeOpen ? routeStart : null}
             routeGoal={routeModeOpen ? routeGoal : null}
