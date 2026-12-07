@@ -480,6 +480,11 @@ export function TeslaLinkModal({
           {apiInfo && <div className="tesla-feedback info">{apiInfo}</div>}
         </section>
         {children}
+        <a className="settings-guide-link"
+          href="https://mhsong282828221212123123123.github.io/CT-dashcam-studio-WEB/intro/kr/"
+          target="_blank" rel="noreferrer">
+          테슬라 블박뷰어 소개
+        </a>
         <a className="settings-guide-link" href={`${import.meta.env.BASE_URL}guide/`}>지도 이용 안내</a>
       </div>
     </div>
