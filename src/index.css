@@ -2705,6 +2705,9 @@ body,
 
 .tesla-link-modal {
   max-width: 480px;
+  max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .tesla-modal-title {
