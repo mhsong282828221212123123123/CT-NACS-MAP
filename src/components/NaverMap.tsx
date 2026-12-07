@@ -91,24 +91,7 @@ const TESLA_T_SVG = `<svg width="13" height="13" viewBox="0 0 24 24" fill="#ffff
 
 const COMPACT_TESLA_SVG = `<svg width="10" height="10" viewBox="0 0 24 24" fill="#ffffff" aria-hidden="true"><path d="M12 5.4c3.4 0 6.8.5 9.2 1.6l.8-2.2C19.1 3.7 15.6 3.2 12 3.2S4.9 3.7 2 4.8l.8 2.2C5.2 5.9 8.6 5.4 12 5.4zm0 2.3c-2.6 0-5.1.3-7.4.9l1.2 1.9c1.6-.3 3.2-.5 4.8-.6l1.4 11.4 1.4-11.4c1.6.1 3.2.3 4.8.6l1.2-1.9c-2.3-.6-4.8-.9-7.4-.9z"/></svg>`;
 
-const MAP_PICK_BADGE_HTML = `<span style="
-  position:absolute;
-  left:calc(100% + 4px);
-  top:50%;
-  transform:translateY(-50%);
-  padding:5px 9px;
-  border-radius:9999px;
-  background:#ffcf65;
-  color:#251a06;
-  border:2px solid #553800;
-  box-shadow:0 2px 6px rgba(0,0,0,0.4);
-  font-family:-apple-system,BlinkMacSystemFont,'Pretendard','Noto Sans KR',sans-serif;
-  font-size:15px;
-  font-weight:800;
-  line-height:1.05;
-  white-space:nowrap;
-  pointer-events:none;
-">★ 추천</span>`;
+const MAP_PICK_BADGE_HTML = '<span class="onroute-pick-badge map-pick-label">추천</span>';
 
 function createDotMarkerHtml(
   station: NacsStationWithDistance,
@@ -237,7 +220,7 @@ function createStationMarkerHtml(
           color:#ffffff;
           border:2px solid ${border};
           box-shadow:0 4px 12px rgba(227,25,55,0.35);
-          font-family:-apple-system,BlinkMacSystemFont,'Pretendard','Noto Sans KR',sans-serif;
+          font-family:'Pretendard',sans-serif;
           font-size:12px;
           font-weight:700;
           line-height:1;
@@ -267,7 +250,7 @@ function createStationMarkerHtml(
       color:#ffffff;
       border:2px solid ${border};
       box-shadow:0 4px 12px rgba(15,23,42,0.28);
-      font-family:-apple-system,BlinkMacSystemFont,'Pretendard','Noto Sans KR',sans-serif;
+      font-family:'Pretendard',sans-serif;
       font-size:12px;
       font-weight:700;
       line-height:1;
@@ -297,7 +280,7 @@ function createRoutePinHtml(label: string, bg: string): string {
         color:#ffffff;
         border:2px solid #ffffff;
         box-shadow:0 4px 12px rgba(15,23,42,0.35);
-        font-family:-apple-system,BlinkMacSystemFont,'Pretendard','Noto Sans KR',sans-serif;
+        font-family:'Pretendard',sans-serif;
         font-size:12px;
         font-weight:800;
         line-height:1.1;

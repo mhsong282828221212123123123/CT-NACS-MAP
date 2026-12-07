@@ -28,7 +28,7 @@ interface TeslaLinkModalProps {
   teslaSessionId: string | null;
   oauthNotice?: string | null;
   onChangeDarkMode: (dark: boolean) => void;
-  onChangeVehicleState: (next: VehicleChargeState) => void;
+  onChangeVehicleState: React.Dispatch<React.SetStateAction<VehicleChargeState>>;
   onClearSession: () => void;
   onClose: () => void;
 }
@@ -147,8 +147,8 @@ export function TeslaLinkModal({
           return;
         }
 
-        onChangeVehicleState({
-          enabled: true,
+        onChangeVehicleState((prev) => ({
+          enabled: prev.source === 'tesla' ? prev.enabled : true,
           source: 'tesla',
           vin,
           vehicleName: displayName || vehicleState.vehicleName || 'Tesla 차량',
@@ -157,10 +157,10 @@ export function TeslaLinkModal({
           ratedRangeKm: payload.ratedRangeKm,
           chargingState: payload.chargingState,
           chargeLimitSoc: payload.chargeLimitSoc,
-          safetyMarginPct: currentMargin,
+          safetyMarginPct: normalizeSafetyMarginPct(prev.safetyMarginPct),
           reservePct: 10,
           fetchedAt: payload.fetchedAt,
-        });
+        }));
         setApiInfo('실시간 차량 충전 상태를 반영했습니다.');
       } catch {
         setApiError('차량 상태 조회 중 네트워크 오류가 발생했습니다.');
@@ -333,38 +333,42 @@ export function TeslaLinkModal({
             <span>예상 주행거리 기반 경로 충전 추천 사용</span>
           </label>
 
-          <div className="settings-margin-box">
-            <div className="settings-margin-header">
-              <strong>주행 안전마진</strong>
-              <span>기본 10% · 도착 시 배터리 10% 이상 유지</span>
-            </div>
-            <div className="settings-margin-group" role="group" aria-label="주행 안전마진 선택">
-              {SAFETY_MARGIN_OPTIONS.map((opt) => (
-                <button
-                  key={opt}
-                  type="button"
-                  className={`settings-margin-btn ${currentMargin === opt ? 'selected' : ''}`}
-                  onClick={() =>
-                    onChangeVehicleState({
-                      ...vehicleState,
-                      safetyMarginPct: opt,
-                    })
-                  }
-                >
-                  {opt}%
-                </button>
-              ))}
-            </div>
-          </div>
+          {vehicleState.enabled && (
+            <>
+              <div className="settings-margin-box">
+                <div className="settings-margin-header">
+                  <strong>주행 안전마진</strong>
+                  <span>기본 10% · 도착 시 배터리 10% 이상 유지</span>
+                </div>
+                <div className="settings-margin-group" role="group" aria-label="주행 안전마진 선택">
+                  {SAFETY_MARGIN_OPTIONS.map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      className={`settings-margin-btn ${currentMargin === opt ? 'selected' : ''}`}
+                      onClick={() =>
+                        onChangeVehicleState({
+                          ...vehicleState,
+                          safetyMarginPct: opt,
+                        })
+                      }
+                    >
+                      {opt}%
+                    </button>
+                  ))}
+                </div>
+              </div>
 
-          <div className="tesla-safety-note">
-            <Info size={14} />
-            <span>
-              목적지 및 추천 충전소 도착 시 <strong>배터리 10% 이상</strong>이 남도록 계산하며,
-              고속 주행·기온 변화 등을 고려한 <strong>안전마진({currentMargin}%)</strong>이
-              포함되어 있습니다.
-            </span>
-          </div>
+              <div className="tesla-safety-note">
+                <Info size={14} />
+                <span>
+                  목적지 및 추천 충전소 도착 시 <strong>배터리 10% 이상</strong>이 남도록 계산하며,
+                  고속 주행·기온 변화 등을 고려한 <strong>안전마진({currentMargin}%)</strong>이
+                  포함되어 있습니다.
+                </span>
+              </div>
+            </>
+          )}
 
           {vehicleState.enabled && hasTelemetry && (
             <div className="tesla-active-pill">

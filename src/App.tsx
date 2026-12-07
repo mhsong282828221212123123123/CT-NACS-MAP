@@ -533,7 +533,7 @@ export function App() {
 
         setVehicleState((prev) => ({
           ...prev,
-          enabled: true,
+          enabled: prev.source === 'tesla' ? prev.enabled : true,
           source: 'tesla',
           vin: prev.vin,
           vehicleName: prev.vehicleName || 'Tesla 차량',
