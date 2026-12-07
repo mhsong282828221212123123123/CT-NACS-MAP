@@ -55,6 +55,7 @@ import {
   isOppositeDirectionRestArea,
   measureStationOnRoute,
   routeProgressKmAt,
+  routeRangeWarningBand,
   waypointRangeWarning,
   normalizeSafetyMarginPct,
   parseSharedRouteFromSearch,
@@ -332,7 +333,16 @@ function loadStoredTeslaSession(): string | null {
   }
 }
 
-export function App() {
+export function RouteRangeBadge({ band }: { band?: ReturnType<typeof routeRangeWarningBand> }) {
+  if (!band) return null;
+  return (
+    <span className={`route-range-badge is-${band}`}>
+      {band === 'red' ? '빨강 · 주행거리 초과' : '노랑 · 안전마진 미달'}
+    </span>
+  );
+}
+
+function App() {
   const [dataset, setDataset] = useState<NacsDataset | null>(null);
   const [dataError, setDataError] = useState<string | null>(null);
   const [loadingData, setLoadingData] = useState(true);
@@ -1041,18 +1051,30 @@ export function App() {
     [activeRoute, stationsWithDistance],
   );
 
-  const rangeAdvice = useMemo(() => {
-    if (!activeRoute || !routeIndex || !vehicleState.enabled) return null;
+  const rangeStations = useMemo(() => {
+    if (!activeRoute || !routeIndex || !vehicleState.enabled) return onRouteStations;
     const fullIndex = buildRouteIndex(activeRoute.path, undefined, undefined, 0);
     const distanceKm = activeRoute.summary.distance / 1000 || routeIndex.totalKm;
-    const candidates = fullIndex
+    return fullIndex
       ? onRouteStations.map((station) => ({
           ...station,
           routeProgressKm: routeProgressKmAt(station, fullIndex, distanceKm),
         }))
       : onRouteStations;
-    return evaluateRangeBasedRecommendation(candidates, distanceKm, vehicleState);
-  }, [activeRoute, routeIndex, onRouteStations, vehicleState]);
+  }, [activeRoute, routeIndex, onRouteStations, vehicleState.enabled]);
+
+  const rangeAdvice = useMemo(() => {
+    if (!activeRoute || !routeIndex || !vehicleState.enabled) return null;
+    const distanceKm = activeRoute.summary.distance / 1000 || routeIndex.totalKm;
+    return evaluateRangeBasedRecommendation(rangeStations, distanceKm, vehicleState);
+  }, [activeRoute, routeIndex, rangeStations, vehicleState]);
+
+  const routeWarnings = useMemo(() => new Map(
+    rangeStations.map((station) => [
+      station.statId,
+      routeRangeWarningBand(station.routeProgressKm ?? null, rangeAdvice),
+    ]),
+  ), [rangeStations, rangeAdvice]);
 
   const recommendedOnRouteStationId = useMemo(() => {
     if (!activeRoute || !routeIndex) return null;
@@ -2067,6 +2089,7 @@ export function App() {
                       )}
                     </div>
                     <div className="station-card-addr">{station.addr}</div>
+                    <RouteRangeBadge band={routeWarnings.get(station.statId)} />
                     <div className="station-card-bottom">
                       {station.hasLiveStatus === false ? (
                         <span className="station-card-avail sc">총 {station.totalCount}기</span>
@@ -2326,6 +2349,7 @@ export function App() {
                                 {statusLabel}
                               </span>
                               <span className="mobile-onroute-seats">{seatsLabel}</span>
+                              <RouteRangeBadge band={routeWarnings.get(station.statId)} />
                             </div>
                           </button>
                           <button
