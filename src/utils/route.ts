@@ -32,6 +32,20 @@ export function reachableRoutePath(path: ActiveRoute['path'], fraction: number):
   return path;
 }
 
+/** Match a waypoint to the same full-resolution distance scale used for route colors. */
+export function waypointRangeWarning(station: Coordinates, route: ActiveRoute, advice: OnRouteRangeAdvice) {
+  const index = buildRouteIndex(route.path, undefined, undefined, 0);
+  if (!index || index.totalKm <= 0 || !(route.summary.distance > 0)) return null;
+  const match = measureStationOnRoute(station, index, Infinity);
+  if (!match) return null;
+  const km = (match.progressKm / index.totalKm) * route.summary.distance / 1000;
+  if (km > advice.estRangeKm) return '현재 배터리 충전 상태로는 이 경유지에 도달하지 못할 것으로 예상됩니다. 먼저 충전하세요.';
+  if (km > Math.max(0, advice.effectiveRangeKm - advice.reserveKm)) {
+    return '안전마진을 넘어서는 구간입니다. 운전 스타일이나 외부 온도에 따라 이 경유지에 도달하지 못할 수 있습니다.';
+  }
+  return null;
+}
+
 export const ON_ROUTE_MAX_KM = 0.3;
 export const MAX_ROUTE_WAYPOINTS = 3;
 
@@ -67,6 +81,7 @@ export function buildRouteIndex(
   path: [number, number][],
   sections?: RouteSection[],
   controlledRanges?: [number, number][],
+  minVertexSpacingKm = 0.15,
 ): RouteIndex | null {
   if (!Array.isArray(path) || path.length < 2) return null;
 
@@ -101,7 +116,7 @@ export function buildRouteIndex(
     }
 
     const segKm = calcDistanceKm(prevKept, current);
-    if (!isLast && segKm < 0.15) {
+    if (!isLast && segKm < minVertexSpacingKm) {
       continue;
     }
 

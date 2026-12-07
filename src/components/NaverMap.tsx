@@ -96,19 +96,19 @@ const MAP_PICK_BADGE_HTML = `<span style="
   left:calc(100% + 4px);
   top:50%;
   transform:translateY(-50%);
-  padding:2px 5px;
+  padding:5px 9px;
   border-radius:9999px;
-  background:#ea580c;
-  color:#ffffff;
-  border:1.5px solid #ffffff;
-  box-shadow:0 2px 6px rgba(234,88,12,0.45);
+  background:#ffcf65;
+  color:#251a06;
+  border:2px solid #553800;
+  box-shadow:0 2px 6px rgba(0,0,0,0.4);
   font-family:-apple-system,BlinkMacSystemFont,'Pretendard','Noto Sans KR',sans-serif;
-  font-size:10px;
+  font-size:15px;
   font-weight:800;
   line-height:1.05;
   white-space:nowrap;
   pointer-events:none;
-">추천</span>`;
+">★ 추천</span>`;
 
 function createDotMarkerHtml(
   station: NacsStationWithDistance,

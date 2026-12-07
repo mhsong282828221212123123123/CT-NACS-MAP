@@ -54,6 +54,7 @@ import {
   isHighwayRestAreaStation,
   isOppositeDirectionRestArea,
   measureStationOnRoute,
+  waypointRangeWarning,
   normalizeSafetyMarginPct,
   parseSharedRouteFromSearch,
   pickRecommendedOnRouteStation,
@@ -1512,6 +1513,12 @@ export function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [mapContextPrompt]);
 
+  const confirmWaypoint = useCallback((station: NacsStationWithDistance, route = activeRoute) => {
+    if (!route || !rangeAdvice?.active) return true;
+    const warning = waypointRangeWarning(station, route, rangeAdvice);
+    return !warning || window.confirm(`${station.statNm}\n\n${warning}\n\n경유지로 추가할까요?`);
+  }, [activeRoute, rangeAdvice]);
+
   const handleToggleStationWaypoint = useCallback(
     (station: NacsStationWithDistance) => {
       const existingIdx = routeWaypoints.findIndex((wp) => wp.statId === station.statId);
@@ -1519,7 +1526,7 @@ export function App() {
       if (existingIdx >= 0) {
         nextWaypoints = routeWaypoints.filter((_, i) => i !== existingIdx);
       } else {
-        if (routeWaypoints.length >= MAX_ROUTE_WAYPOINTS) return;
+        if (routeWaypoints.length >= MAX_ROUTE_WAYPOINTS || !confirmWaypoint(station)) return;
         nextWaypoints = insertWaypointInOrder(
           routeWaypoints,
           {
@@ -1537,12 +1544,14 @@ export function App() {
         void requestRoute(routeStart, routeGoal, nextWaypoints, routeOption);
       }
     },
-    [routeWaypoints, routeStart, routeGoal, routeOption, routeIndex, requestRoute],
+    [routeWaypoints, routeStart, routeGoal, routeOption, routeIndex, requestRoute, confirmWaypoint],
   );
 
   const handleAcceptRecommendation = useCallback(
     (rec: RouteRecommendation) => {
       if (!routeStart || !routeGoal) return;
+      const route = rec.previewRoute?.option === routeOption ? rec.previewRoute : activeRoute;
+      if (!confirmWaypoint(rec.station, route)) return;
       const wp: RoutePoint = {
         lat: rec.station.lat,
         lng: rec.station.lng,
@@ -1569,7 +1578,7 @@ export function App() {
         void requestRoute(routeStart, routeGoal, nextWaypoints, routeOption);
       }
     },
-    [routeStart, routeGoal, routeWaypoints, routeOption, routeIndex, requestRoute],
+    [routeStart, routeGoal, routeWaypoints, routeOption, routeIndex, requestRoute, activeRoute, confirmWaypoint],
   );
 
   useEffect(() => {
