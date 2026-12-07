@@ -333,15 +333,6 @@ function loadStoredTeslaSession(): string | null {
   }
 }
 
-export function RouteRangeBadge({ band }: { band?: ReturnType<typeof routeRangeWarningBand> }) {
-  if (!band) return null;
-  return (
-    <span className={`route-range-badge is-${band}`}>
-      {band === 'red' ? '빨강 · 주행거리 초과' : '노랑 · 안전마진 미달'}
-    </span>
-  );
-}
-
 function App() {
   const [dataset, setDataset] = useState<NacsDataset | null>(null);
   const [dataError, setDataError] = useState<string | null>(null);
@@ -2089,7 +2080,6 @@ function App() {
                       )}
                     </div>
                     <div className="station-card-addr">{station.addr}</div>
-                    <RouteRangeBadge band={routeWarnings.get(station.statId)} />
                     <div className="station-card-bottom">
                       {station.hasLiveStatus === false ? (
                         <span className="station-card-avail sc">총 {station.totalCount}기</span>
@@ -2349,12 +2339,12 @@ function App() {
                                 {statusLabel}
                               </span>
                               <span className="mobile-onroute-seats">{seatsLabel}</span>
-                              <RouteRangeBadge band={routeWarnings.get(station.statId)} />
                             </div>
                           </button>
                           <button
                             type="button"
                             className={`mobile-onroute-wp-btn ${isWp ? 'is-active' : ''}`}
+                            data-range-warning={!isWp && !wpFull ? routeWarnings.get(station.statId) ?? undefined : undefined}
                             disabled={!isWp && wpFull}
                             onClick={() => handleToggleStationWaypoint(station)}
                           >
@@ -2378,6 +2368,7 @@ function App() {
               routeModeOpen={routeModeOpen}
               isWaypoint={routeWaypoints.some((wp) => wp.statId === selectedStation.statId)}
               canAddWaypoint={routeWaypoints.length < MAX_ROUTE_WAYPOINTS}
+              waypointRangeWarning={routeWarnings.get(selectedStation.statId) ?? undefined}
               onToggleWaypoint={handleToggleStationWaypoint}
               onSetAsGoal={handleSetStationAsGoal}
             />

@@ -2600,7 +2600,6 @@ body,
 
   .mobile-onroute-status-row {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     gap: 6px;
     font-size: 13px;
@@ -4047,37 +4046,26 @@ body,
   box-shadow: inset 3px 0 var(--explorer-accent);
 }
 
-.route-range-badge {
-  display: inline-block;
-  padding: 2px 7px;
-  border: 1px solid;
-  border-radius: 6px;
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1.4;
-  white-space: nowrap;
-}
-
-.route-range-badge.is-yellow {
-  color: #684800;
+.app-shell.explorer-ui button[data-range-warning='yellow'] {
+  color: #583c00;
   background: #fef3c7;
-  border-color: #d7a517;
+  border-color: #ce9b0a;
 }
 
-.route-range-badge.is-red {
-  color: #9f2020;
+.app-shell.explorer-ui button[data-range-warning='red'] {
+  color: #911c1c;
   background: #fee2e2;
-  border-color: #e87979;
+  border-color: #dc5353;
 }
 
-.dark-mode .route-range-badge.is-yellow {
+.app-shell.explorer-ui.dark-mode button[data-range-warning='yellow'] {
   color: #fef08a;
   background: #473815;
-  border-color: #a98424;
+  border-color: #b59536;
 }
 
-.dark-mode .route-range-badge.is-red {
+.app-shell.explorer-ui.dark-mode button[data-range-warning='red'] {
   color: #fecaca;
   background: #4a2227;
-  border-color: #b25059;
+  border-color: #c26870;
 }

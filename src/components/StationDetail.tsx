@@ -36,6 +36,7 @@ interface StationDetailProps {
   routeModeOpen?: boolean;
   isWaypoint?: boolean;
   canAddWaypoint?: boolean;
+  waypointRangeWarning?: 'yellow' | 'red';
   onToggleWaypoint?: (station: NacsStationWithDistance) => void;
   onSetAsGoal?: (station: NacsStationWithDistance) => void;
 }
@@ -55,6 +56,7 @@ export function StationDetail({
   routeModeOpen = false,
   isWaypoint = false,
   canAddWaypoint = true,
+  waypointRangeWarning,
   onToggleWaypoint,
   onSetAsGoal,
 }: StationDetailProps) {
@@ -217,6 +219,7 @@ export function StationDetail({
             <button
               type="button"
               className={`route-detail-btn ${isWaypoint ? 'is-active' : ''}`}
+              data-range-warning={!isWaypoint && canAddWaypoint ? waypointRangeWarning : undefined}
               disabled={!isWaypoint && !canAddWaypoint}
               onClick={() => onToggleWaypoint(station)}
             >
