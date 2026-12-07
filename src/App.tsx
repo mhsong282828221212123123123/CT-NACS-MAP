@@ -12,7 +12,6 @@ import {
   Route,
   Search,
   Settings,
-  ShieldAlert,
   SlidersHorizontal,
   PanelLeftClose,
   PanelLeftOpen,
@@ -277,7 +276,6 @@ const DEFAULT_FILTERS: FilterState = {
     onlyPublic: false,
   };
 
-const EXPLORER_UI_KEY = 'ct_nacs_explorer_ui_v1';
 const THEME_STORAGE_KEY = 'ct_nacs_theme_v1';
 const VEHICLE_AUTO_REFRESH_MS = 30 * 60 * 1000;
 
@@ -355,7 +353,6 @@ export function App() {
     'unknown',
   );
   const [gpsError, setGpsError] = useState<string | null>(null);
-  const [showDisclaimerModal, setShowDisclaimerModal] = useState(false);
   const [installPromptEvent, setInstallPromptEvent] = useState<BeforeInstallPromptEvent | null>(
     null,
   );
@@ -364,23 +361,8 @@ export function App() {
   const [analyticsConsent, setAnalyticsConsent] = useState<AnalyticsConsent>(() =>
     getStoredConsent(),
   );
-  const [explorerUi, setExplorerUi] = useState(() => {
-    try {
-      return localStorage.getItem(EXPLORER_UI_KEY) === '1';
-    } catch {
-      return false;
-    }
-  });
   const [listCollapsed, setListCollapsed] = useState(false);
   const [filtersExpanded, setFiltersExpanded] = useState(false);
-  function changeExplorerUi(enabled: boolean) {
-    setExplorerUi(enabled);
-    try {
-      localStorage.setItem(EXPLORER_UI_KEY, enabled ? '1' : '0');
-    } catch {
-      // The preference still applies for the current session.
-    }
-  }
   const [darkMode, setDarkMode] = useState<boolean>(() => loadStoredDarkMode());
   useEffect(() => {
     try {
@@ -392,23 +374,6 @@ export function App() {
       document.documentElement.dataset.theme = darkMode ? 'dark' : 'light';
     }
   }, [darkMode]);
-  const [disclaimerDismissed, setDisclaimerDismissed] = useState(() => {
-    try {
-      return window.localStorage.getItem('ct_nacs_disclaimer_dismissed') === '1';
-    } catch {
-      return false;
-    }
-  });
-
-  const handleDismissDisclaimer = useCallback(() => {
-    setDisclaimerDismissed(true);
-    try {
-      window.localStorage.setItem('ct_nacs_disclaimer_dismissed', '1');
-    } catch {
-      // Ignore storage errors.
-    }
-  }, []);
-
   useEffect(() => {
     if (analyticsConsent === 'accepted') {
       enableGoogleAnalytics();
@@ -1779,7 +1744,7 @@ export function App() {
   }, []);
 
   return (
-    <div className={`app-shell ${explorerUi ? 'explorer-ui' : ''} ${darkMode ? 'dark-mode' : ''}`}>
+    <div className={`app-shell explorer-ui ${darkMode ? 'dark-mode' : ''}`}>
       {splashPhase !== 'gone' && (
         <div
           className={`intro-splash ${splashPhase === 'leaving' ? 'is-leaving' : ''}`}
@@ -1871,22 +1836,6 @@ export function App() {
             </button>
           </div>
 
-          <div className="mobile-view-toggle" role="tablist" aria-label="화면 전환">
-            <button
-              type="button"
-              className={mobileView === 'map' ? 'active' : ''}
-              onClick={() => setMobileView('map')}
-            >
-              <MapIcon size={15} /> 지도
-            </button>
-            <button
-              type="button"
-              className={mobileView === 'list' ? 'active' : ''}
-              onClick={() => setMobileView('list')}
-            >
-              <List size={15} /> 목록 ({stationsWithDistance.length})
-            </button>
-          </div>
           <button
             type="button"
             className="settings-btn"
@@ -1935,21 +1884,19 @@ export function App() {
         </div>
       )}
 
-      <main className={`main-layout ${explorerUi && listCollapsed ? 'map-wide' : ''}`}>
-        {explorerUi && listCollapsed && (
+      <main className={`main-layout ${listCollapsed ? 'map-wide' : ''}`}>
+        {listCollapsed && (
           <button className="explorer-reopen" onClick={() => setListCollapsed(false)}>
             <PanelLeftOpen size={18} /> 충전소 목록
           </button>
         )}
         <aside className={`sidebar ${mobileView === 'list' ? 'mobile-visible' : ''}`}>
-          <div className={`search-filter-box ${explorerUi && !filtersExpanded ? 'filters-collapsed' : ''}`}>
-            {explorerUi && (
+          <div className={`search-filter-box ${!filtersExpanded ? 'filters-collapsed' : ''}`}>
               <div className="explorer-heading">
                 <h2>충전소 찾기</h2>
                 <button className="explorer-fold" aria-label="목록 접고 지도 넓게 보기"
                   onClick={() => setListCollapsed(true)}><PanelLeftClose size={18} /></button>
               </div>
-            )}
             <label className="search-input-wrap">
               <Search size={16} />
               <input
@@ -1960,14 +1907,14 @@ export function App() {
               />
             </label>
 
-            {explorerUi && <div className="explorer-tools">
+            <div className="explorer-tools">
               <button type="button" aria-expanded={filtersExpanded}
                 onClick={() => setFiltersExpanded(!filtersExpanded)}>
                 <SlidersHorizontal size={16} /> {filtersExpanded ? '필터 접기' : '필터 열기'}
               </button>
               {hasFilter && <button type="button"
                 onClick={() => setFilters({ ...DEFAULT_FILTERS, query: filters.query })}>필터 초기화</button>}
-            </div>}
+            </div>
 
             <div className="chip-row">
               {(
@@ -2044,7 +1991,7 @@ export function App() {
             </div>
           </div>
 
-          {explorerUi && <div className="explorer-results">검색 결과 <strong>{stationsWithDistance.length}곳</strong></div>}
+          <div className="explorer-results">검색 결과 <strong>{stationsWithDistance.length}곳</strong></div>
           <div className="station-list">
             {loadingData ? (
               <div className="empty-state">충전소 데이터를 불러오는 중입니다...</div>
@@ -2065,7 +2012,7 @@ export function App() {
                   >
                     <div className="station-card-top">
                       <span className="station-card-name">
-                        {explorerUi && <Zap className="explorer-pin" size={19} aria-hidden="true" />}
+                        <Zap className="explorer-pin" size={19} aria-hidden="true" />
                         {isTesla ? (
                           <span className="operator-tag tesla" title="테슬라코리아">
                             <TeslaEmblem size={10} />
@@ -2388,7 +2335,7 @@ export function App() {
           )}
         </section>
       </main>
-      {explorerUi && <nav className="explorer-dock" aria-label="탐색 메뉴">
+      <nav className="explorer-dock" aria-label="탐색 메뉴">
         <button aria-pressed={mobileView === 'map' && !routeModeOpen}
           onClick={() => setMobileView('map')}><MapIcon />지도</button>
         <button aria-pressed={mobileView === 'list'}
@@ -2396,50 +2343,11 @@ export function App() {
         <button aria-pressed={routeModeOpen && mobileView === 'map'}
           onClick={() => { setMobileView('map'); if (!routeModeOpen || mobileView === 'map') handleToggleRouteMode(); }}>
           <Route />경로 탐색</button>
-      </nav>}
-
-      {!disclaimerDismissed ? (
-        <footer className="disclaimer-bar" aria-label="법적 고지 및 면책 조항">
-          <div className="disclaimer-text">
-            <ShieldAlert size={13} />
-            <span>
-              비공식 독립 서비스 · 본 사이트는 <strong>Tesla, Inc. 및 테슬라코리아와 무관</strong>
-              하며, 제공 정보의 정확성·실시간성 및 이용 결과에 대한 어떠한 법적 책임도 지지
-              않습니다.
-            </span>
-          </div>
-          <div className="disclaimer-actions">
-            <button
-              type="button"
-              className="disclaimer-detail-btn"
-              onClick={() => setShowDisclaimerModal(true)}
-            >
-              법적고지 상세
-            </button>
-            <button
-              type="button"
-              className="disclaimer-close-btn"
-              onClick={handleDismissDisclaimer}
-              aria-label="하단 법적 고지 숨기기"
-              title="숨기기"
-            >
-              <X size={14} />
-            </button>
-          </div>
-        </footer>
-      ) : (
-        <button
-          type="button"
-          className="disclaimer-mini-btn"
-          onClick={() => setShowDisclaimerModal(true)}
-        >
-          법적고지
-        </button>
-      )}
+      </nav>
 
       {analyticsConsent === 'unset' && (
         <aside
-          className={`consent-banner ${disclaimerDismissed ? 'no-footer' : ''}`}
+          className="consent-banner no-footer"
           role="region"
           aria-label="쿠키 및 방문 통계 동의"
         >
@@ -2469,26 +2377,58 @@ export function App() {
         </aside>
       )}
 
-      {showDisclaimerModal && (
+      {showIosInstallGuide && (
         <div
           className="disclaimer-modal-backdrop"
           role="dialog"
           aria-modal="true"
-          aria-labelledby="disclaimer-modal-title"
-          onClick={() => setShowDisclaimerModal(false)}
+          aria-labelledby="ios-install-modal-title"
+          onClick={() => setShowIosInstallGuide(false)}
         >
           <div className="disclaimer-modal" onClick={(e) => e.stopPropagation()}>
             <div className="disclaimer-modal-header">
-              <h2 id="disclaimer-modal-title">법적 고지 및 면책 조항</h2>
+              <h2 id="ios-install-modal-title">아이폰·아이패드 홈 화면에 추가</h2>
               <button
                 type="button"
                 className="icon-close-btn"
-                onClick={() => setShowDisclaimerModal(false)}
-                aria-label="법적 고지 닫기"
+                onClick={() => setShowIosInstallGuide(false)}
+                aria-label="설치 안내 닫기"
               >
                 <X size={18} />
               </button>
             </div>
+            <ul>
+              <li>
+                1. Safari 또는 Chrome의 <strong>공유 버튼(□↑)</strong>을 누릅니다.
+              </li>
+              <li>
+                2. 메뉴를 아래로 내려 <strong>홈 화면에 추가</strong>를 선택합니다.
+              </li>
+              <li>
+                3. 오른쪽 상단 <strong>추가</strong>를 누르면 바탕화면에 앱 아이콘이 생성됩니다.
+              </li>
+            </ul>
+          </div>
+        </div>
+      )}
+
+      {showTeslaModal && (
+        <TeslaLinkModal
+          apiBase={STATUS_API_BASE}
+          darkMode={darkMode}
+          vehicleState={vehicleState}
+          teslaSessionId={teslaSessionId}
+          oauthNotice={teslaOAuthNotice}
+          onChangeDarkMode={setDarkMode}
+          onChangeVehicleState={setVehicleState}
+          onClearSession={() => setTeslaSessionId(null)}
+          onClose={() => {
+            setShowTeslaModal(false);
+            setTeslaOAuthNotice(null);
+          }}
+        >
+          <details className="settings-legal">
+            <summary>법적 고지 및 면책 조항</summary>
             <ul>
               <li>
                 <strong>비공식·독립 운영:</strong> 본 웹앱(CT-NACS-MAP)은 개인이 운영하는 비공식
@@ -2541,62 +2481,8 @@ export function App() {
                 </div>
               </li>
             </ul>
-          </div>
-        </div>
-      )}
-
-      {showIosInstallGuide && (
-        <div
-          className="disclaimer-modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="ios-install-modal-title"
-          onClick={() => setShowIosInstallGuide(false)}
-        >
-          <div className="disclaimer-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="disclaimer-modal-header">
-              <h2 id="ios-install-modal-title">아이폰·아이패드 홈 화면에 추가</h2>
-              <button
-                type="button"
-                className="icon-close-btn"
-                onClick={() => setShowIosInstallGuide(false)}
-                aria-label="설치 안내 닫기"
-              >
-                <X size={18} />
-              </button>
-            </div>
-            <ul>
-              <li>
-                1. Safari 또는 Chrome의 <strong>공유 버튼(□↑)</strong>을 누릅니다.
-              </li>
-              <li>
-                2. 메뉴를 아래로 내려 <strong>홈 화면에 추가</strong>를 선택합니다.
-              </li>
-              <li>
-                3. 오른쪽 상단 <strong>추가</strong>를 누르면 바탕화면에 앱 아이콘이 생성됩니다.
-              </li>
-            </ul>
-          </div>
-        </div>
-      )}
-
-      {showTeslaModal && (
-        <TeslaLinkModal
-          explorerUi={explorerUi}
-          onChangeExplorerUi={changeExplorerUi}
-          apiBase={STATUS_API_BASE}
-          darkMode={darkMode}
-          vehicleState={vehicleState}
-          teslaSessionId={teslaSessionId}
-          oauthNotice={teslaOAuthNotice}
-          onChangeDarkMode={setDarkMode}
-          onChangeVehicleState={setVehicleState}
-          onClearSession={() => setTeslaSessionId(null)}
-          onClose={() => {
-            setShowTeslaModal(false);
-            setTeslaOAuthNotice(null);
-          }}
-        />
+          </details>
+        </TeslaLinkModal>
       )}
     </div>
   );

@@ -22,8 +22,7 @@ import { SAFETY_MARGIN_OPTIONS, normalizeSafetyMarginPct } from '../utils/route'
 
 interface TeslaLinkModalProps {
   apiBase: string;
-  explorerUi: boolean;
-  onChangeExplorerUi: (enabled: boolean) => void;
+  children: React.ReactNode;
   darkMode: boolean;
   vehicleState: VehicleChargeState;
   teslaSessionId: string | null;
@@ -47,8 +46,7 @@ function formatFetchedTime(iso?: string): string {
 
 export function TeslaLinkModal({
   apiBase,
-  explorerUi,
-  onChangeExplorerUi,
+  children,
   darkMode,
   vehicleState,
   teslaSessionId,
@@ -315,15 +313,6 @@ export function TeslaLinkModal({
         </div>
 
         <section className="tesla-section">
-          <h3 className="settings-section-heading">실험실</h3>
-          <label className="tesla-master-toggle">
-            <input type="checkbox" checked={explorerUi}
-              onChange={(event) => onChangeExplorerUi(event.target.checked)} />
-            <span>새 충전소 탐색 UI 사용</span>
-          </label>
-        </section>
-
-        <section className="tesla-section">
           <h3 className="settings-section-heading">
             <Car size={15} />
             <span>테슬라 차량 연동 &amp; 경로 충전 추천</span>
@@ -490,6 +479,7 @@ export function TeslaLinkModal({
           {apiError && <div className="tesla-feedback error">{apiError}</div>}
           {apiInfo && <div className="tesla-feedback info">{apiInfo}</div>}
         </section>
+        {children}
         <a className="settings-guide-link" href={`${import.meta.env.BASE_URL}guide/`}>지도 이용 안내</a>
       </div>
     </div>

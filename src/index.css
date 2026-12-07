@@ -3955,3 +3955,13 @@ body,
     flex-shrink: 0;
   }
 }
+
+.settings-legal {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  font-size: 13px;
+  line-height: 1.65;
+}
+.settings-legal summary { cursor: pointer; }
+.settings-legal ul { padding-inline-start: 20px; }
+.settings-legal li + li { margin-top: 8px; }
