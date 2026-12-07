@@ -23,6 +23,7 @@ interface NaverMapProps {
   darkMode?: boolean;
   onSelectStation: (station: NacsStationWithDistance) => void;
   onMapClick?: () => void;
+  estimatedZeroKm: number | null;
   reachableKm: number | null;
   activeRoute?: ActiveRoute | null;
   routeStart?: RoutePoint | null;
@@ -323,6 +324,7 @@ export function NaverMap({
   darkMode = false,
   onSelectStation,
   onMapClick,
+  estimatedZeroKm,
   reachableKm,
   activeRoute = null,
   routeStart = null,
@@ -661,11 +663,11 @@ export function NaverMap({
       strokeLineJoin: 'round',
       zIndex: 40,
     });
-    const showReach = reachableKm !== null && activeRoute.summary.distance > 0;
+    const showReach = estimatedZeroKm !== null && reachableKm !== null && activeRoute.summary.distance > 0;
     const innerLine = new maps.Polyline({
       map,
       path: latLngPath,
-      strokeColor: showReach ? '#d97706' : darkMode ? '#38bdf8' : '#2563eb',
+      strokeColor: showReach ? '#dc2626' : darkMode ? '#38bdf8' : '#2563eb',
       strokeWeight: 5.5,
       strokeOpacity: 0.95,
       strokeLineCap: 'round',
@@ -675,17 +677,22 @@ export function NaverMap({
     routePolylinesRef.current = [outline, innerLine];
 
     if (showReach) {
-      const prefix = reachableRoutePath(activeRoute.path, reachableKm * 1000 / activeRoute.summary.distance);
-      if (prefix.length >= 2) {
+      const bands = [
+        { km: estimatedZeroKm, color: '#d97706', zIndex: 42 },
+        { km: reachableKm, color: darkMode ? '#34d399' : '#00805d', zIndex: 43 },
+      ];
+      for (const band of bands) {
+        const prefix = reachableRoutePath(activeRoute.path, band.km * 1000 / activeRoute.summary.distance);
+        if (prefix.length < 2) continue;
         routePolylinesRef.current.push(new maps.Polyline({
           map,
           path: prefix.map(([lng, lat]) => new maps.LatLng(lat, lng)),
-          strokeColor: darkMode ? '#34d399' : '#00805d',
+          strokeColor: band.color,
           strokeWeight: 6,
           strokeOpacity: 1,
           strokeLineCap: 'round',
           strokeLineJoin: 'round',
-          zIndex: 42,
+          zIndex: band.zIndex,
         }));
       }
     }
@@ -719,7 +726,7 @@ export function NaverMap({
       }
       routePolylinesRef.current = [];
     };
-  }, [sdkStatus, activeRoute, darkMode, reachableKm]);
+  }, [sdkStatus, activeRoute, darkMode, reachableKm, estimatedZeroKm]);
 
   useEffect(() => {
     if (sdkStatus !== 'ready' || !mapRef.current || !window.naver?.maps) return;

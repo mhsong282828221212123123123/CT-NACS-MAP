@@ -2081,6 +2081,7 @@ export function App() {
             darkMode={darkMode}
             onSelectStation={handleSelectStation}
             onMapClick={handleCloseStation}
+            estimatedZeroKm={rangeAdvice?.active ? rangeAdvice.estRangeKm : null}
             reachableKm={rangeAdvice?.active ? Math.max(0, rangeAdvice.effectiveRangeKm - rangeAdvice.reserveKm) : null}
             activeRoute={activeRoute}
             routeStart={routeModeOpen ? routeStart : null}
