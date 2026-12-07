@@ -723,7 +723,7 @@ export function RoutePanel({
                 <small className="route-range-note">
                   초록 · {rangeAdvice.reachableKm >= activeRoute.summary.distance / 1000
                     ? '목적지까지 주행 가능 예상'
-                    : `출발 후 약 ${Math.round(rangeAdvice.reachableKm)}km까지 여유 확보 · 이후 주황은 충전 권장`}
+                    : `출발 후 약 ${Math.round(rangeAdvice.reachableKm)}km까지 여유 확보 · 이후 노랑은 충전 권장`}
                   {activeRoute.summary.distance > rangeAdvice.estRangeKm * 1000 &&
                     ` · 출발 후 약 ${rangeAdvice.estRangeKm}km부터 빨강 (예상 배터리 0% 이후)`}
                 </small>

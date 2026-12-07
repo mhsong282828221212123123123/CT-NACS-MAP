@@ -661,7 +661,7 @@ export function NaverMap({
 
     if (showReach) {
       const bands = [
-        { km: estimatedZeroKm, color: '#d97706', zIndex: 42 },
+        { km: estimatedZeroKm, color: '#facc15', zIndex: 42 },
         { km: reachableKm, color: darkMode ? '#34d399' : '#00805d', zIndex: 43 },
       ];
       for (const band of bands) {
