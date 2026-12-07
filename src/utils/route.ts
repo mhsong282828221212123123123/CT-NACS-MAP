@@ -32,13 +32,18 @@ export function reachableRoutePath(path: ActiveRoute['path'], fraction: number):
   return path;
 }
 
-/** Match a waypoint to the same full-resolution distance scale used for route colors. */
+/** Convert a point projected onto the route to the distance scale used by the map colors. */
+export function routeProgressKmAt(station: Coordinates, index: RouteIndex, distanceKm: number): number | null {
+  if (index.totalKm <= 0 || !(distanceKm > 0)) return null;
+  const match = measureStationOnRoute(station, index, Infinity);
+  return match ? (match.progressKm / index.totalKm) * distanceKm : null;
+}
+
 export function waypointRangeWarning(station: Coordinates, route: ActiveRoute, advice: OnRouteRangeAdvice) {
   const index = buildRouteIndex(route.path, undefined, undefined, 0);
-  if (!index || index.totalKm <= 0 || !(route.summary.distance > 0)) return null;
-  const match = measureStationOnRoute(station, index, Infinity);
-  if (!match) return null;
-  const km = (match.progressKm / index.totalKm) * route.summary.distance / 1000;
+  if (!index) return null;
+  const km = routeProgressKmAt(station, index, route.summary.distance / 1000);
+  if (km === null) return null;
   if (km > advice.estRangeKm) return '현재 배터리 충전 상태로는 이 경유지에 도달하지 못할 것으로 예상됩니다. 먼저 충전하세요.';
   if (km > advice.reachableKm) {
     return '안전마진을 넘어서는 구간입니다. 운전 스타일이나 외부 온도에 따라 이 경유지에 도달하지 못할 수 있습니다.';
@@ -687,7 +692,9 @@ export function evaluateRangeBasedRecommendation(
   const safetyMarginPct = normalizeSafetyMarginPct(vehicle.safetyMarginPct);
   if (
     !vehicle.enabled ||
+    !Number.isFinite(estRangeKm) ||
     estRangeKm <= 0 ||
+    !Number.isFinite(rawBat) ||
     batteryLevel <= 0 ||
     !Number.isFinite(totalRouteKm) ||
     totalRouteKm <= 0
@@ -734,13 +741,14 @@ export function evaluateRangeBasedRecommendation(
     };
   }
 
-  const reachable = onRouteStations.filter(
-    (st) =>
-      st.routeProgressKm != null &&
-      Number.isFinite(st.routeProgressKm) &&
-      st.routeProgressKm > 0 &&
-      st.routeProgressKm <= reachableKm,
-  );
+  const reachable = onRouteStations
+    .flatMap((station) => {
+      const progressKm = station.routeProgressKm;
+      return progressKm != null && progressKm > 0 && progressKm <= reachableKm
+        ? [{ station, progressKm }]
+        : [];
+    })
+    .sort((a, b) => b.progressKm - a.progressKm || a.station.statId.localeCompare(b.station.statId));
 
   if (reachable.length === 0) {
     return {
@@ -760,35 +768,15 @@ export function evaluateRangeBasedRecommendation(
     };
   }
 
-  const minIdealKm = Math.min(reachableKm * 0.45, Math.max(15, totalRouteKm * 0.2));
-  const targetKm = reachableKm * 0.85;
-  const idealPool = reachable.filter((st) => (st.routeProgressKm ?? 0) >= minIdealKm);
-  const usingIdeal = idealPool.length > 0;
-  const basePool = usingIdeal ? idealPool : reachable;
-
-  const scPool = basePool.filter((st) => isTeslaStation(st));
-  const pool = scPool.length > 0 ? scPool : basePool;
-  const isScPool = scPool.length > 0;
-
-  const sorted = [...pool].sort((a, b) => {
-    if (usingIdeal) {
-      if (b.totalCount !== a.totalCount) return b.totalCount - a.totalCount;
-      if (!isScPool && b.availableCount !== a.availableCount) {
-        return b.availableCount - a.availableCount;
-      }
-      const aDiff = Math.abs((a.routeProgressKm ?? 0) - targetKm);
-      const bDiff = Math.abs((b.routeProgressKm ?? 0) - targetKm);
-      if (Math.abs(aDiff - bDiff) > 1e-6) return aDiff - bDiff;
-      return b.maxOutput - a.maxOutput;
-    }
-    const progDiff = (b.routeProgressKm ?? 0) - (a.routeProgressKm ?? 0);
-    if (Math.abs(progDiff) > 5) return progDiff;
-    if (b.totalCount !== a.totalCount) return b.totalCount - a.totalCount;
-    return b.maxOutput - a.maxOutput;
-  });
-
-  const best = sorted[0];
-  const arrivalAtRecommendedKm = estRangeKm - (best.routeProgressKm ?? 0);
+  const ranked = reachable.map((candidate, index) => ({
+    ...candidate,
+    score: (isTeslaStation(candidate.station) ? 30 : 0)
+      + candidate.station.totalCount * 5
+      + (index === 0 ? 20 : index === 1 ? 10 : 0),
+  }));
+  ranked.sort((a, b) => b.score - a.score || b.progressKm - a.progressKm);
+  const best = ranked[0];
+  const arrivalAtRecommendedKm = estRangeKm - best.progressKm;
   const arrivalAtRecommendedSocPct = Math.max(
     0,
     Math.round((arrivalAtRecommendedKm / fullRangeKm) * 100),
@@ -803,8 +791,8 @@ export function evaluateRangeBasedRecommendation(
     routeKm,
     arrivalRangeKm,
     arrivalSocPct,
-    recommendedStationId: best.statId,
-    recommendedStationName: best.statNm,
+    recommendedStationId: best.station.statId,
+    recommendedStationName: best.station.statNm,
     arrivalAtRecommendedKm: Math.round(arrivalAtRecommendedKm),
     arrivalAtRecommendedSocPct,
     unreachableWarning: false,

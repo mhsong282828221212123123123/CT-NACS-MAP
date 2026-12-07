@@ -54,6 +54,7 @@ import {
   isHighwayRestAreaStation,
   isOppositeDirectionRestArea,
   measureStationOnRoute,
+  routeProgressKmAt,
   waypointRangeWarning,
   normalizeSafetyMarginPct,
   parseSharedRouteFromSearch,
@@ -1040,13 +1041,18 @@ export function App() {
     [activeRoute, stationsWithDistance],
   );
 
-  const rangeAdvice = useMemo(
-    () =>
-      activeRoute && routeIndex && vehicleState.enabled
-        ? evaluateRangeBasedRecommendation(onRouteStations, activeRoute.summary.distance / 1000 || routeIndex.totalKm, vehicleState)
-        : null,
-    [activeRoute, routeIndex, onRouteStations, vehicleState],
-  );
+  const rangeAdvice = useMemo(() => {
+    if (!activeRoute || !routeIndex || !vehicleState.enabled) return null;
+    const fullIndex = buildRouteIndex(activeRoute.path, undefined, undefined, 0);
+    const distanceKm = activeRoute.summary.distance / 1000 || routeIndex.totalKm;
+    const candidates = fullIndex
+      ? onRouteStations.map((station) => ({
+          ...station,
+          routeProgressKm: routeProgressKmAt(station, fullIndex, distanceKm),
+        }))
+      : onRouteStations;
+    return evaluateRangeBasedRecommendation(candidates, distanceKm, vehicleState);
+  }, [activeRoute, routeIndex, onRouteStations, vehicleState]);
 
   const recommendedOnRouteStationId = useMemo(() => {
     if (!activeRoute || !routeIndex) return null;
@@ -1578,6 +1584,8 @@ export function App() {
     [routeStart, routeGoal, routeWaypoints, routeOption, routeIndex, requestRoute, activeRoute, confirmWaypoint],
   );
 
+  const detourReachableKm = rangeAdvice?.active ? rangeAdvice.reachableKm : null;
+
   useEffect(() => {
     const shouldRecommend =
       routeModeOpen &&
@@ -1602,6 +1610,7 @@ export function App() {
     }
 
     const seq = ++recReqSeqRef.current;
+    if (detourReachableKm !== null) setRecommendations([]);
     setRecLoading(true);
     const curIndex = buildRouteIndex(
       activeRoute.path,
@@ -1686,7 +1695,15 @@ export function App() {
       if (recReqSeqRef.current !== seq) return;
       const items = settled
         .filter((r): r is PromiseFulfilledResult<RouteRecommendation> => r.status === 'fulfilled')
-        .map((r) => r.value);
+        .map((r) => r.value)
+        .filter(({ station, previewRoute }) => {
+          if (detourReachableKm === null) return true;
+          if (!previewRoute) return false;
+          const index = buildRouteIndex(previewRoute.path, undefined, undefined, 0);
+          if (!index) return false;
+          const progress = routeProgressKmAt(station, index, previewRoute.summary.distance / 1000);
+          return progress !== null && progress <= detourReachableKm;
+        });
 
       items.sort((a, b) => {
         const aVerified = a.extraDurationMs != null && a.extraDistanceM != null ? 1 : 0;
@@ -1708,7 +1725,7 @@ export function App() {
       setRecommendations(items);
       setRecLoading(false);
     });
-  }, [routeModeOpen, activeRoute, routeWaypoints.length, onRouteCount, showRecsManually, detourCandidates]);
+  }, [routeModeOpen, activeRoute, routeWaypoints.length, onRouteCount, showRecsManually, detourCandidates, detourReachableKm]);
 
   const handleSetStationAsGoal = useCallback(
     (station: NacsStationWithDistance) => {
