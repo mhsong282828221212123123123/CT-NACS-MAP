@@ -677,6 +677,13 @@ export function normalizeSafetyMarginPct(value: unknown): SafetyMarginPct {
   return RANGE_SAFETY_MARGIN_PCT;
 }
 
+function arrivalBufferPoints(bufferPct: number): number {
+  if (bufferPct < 5 || bufferPct >= 35) return 0;
+  if (bufferPct < 15) return 20;
+  if (bufferPct < 25) return 15;
+  return 5;
+}
+
 /**
  * Recommends a reachable on-route charging stop when estimated arrival charge falls
  * below the selected minimum battery percentage.
@@ -768,11 +775,21 @@ export function evaluateRangeBasedRecommendation(
     };
   }
 
-  const ranked = reachable.map((candidate, index) => ({
+  const multipleChargers = reachable.filter(({ station }) => station.totalCount >= 2);
+  const candidates = multipleChargers.length > 0 ? multipleChargers : reachable;
+  const withArrivalBuffer = candidates.map((candidate) => ({
     ...candidate,
-    score: (isTeslaStation(candidate.station) ? 30 : 0)
-      + candidate.station.totalCount * 5
-      + (index === 0 ? 20 : index === 1 ? 10 : 0),
+    arrivalBufferPct: ((reachableKm - candidate.progressKm) / fullRangeKm) * 100,
+  }));
+  const withExtraBuffer = withArrivalBuffer.filter(({ arrivalBufferPct }) => arrivalBufferPct >= 5);
+  const shortlist = withExtraBuffer.length > 0 ? withExtraBuffer : withArrivalBuffer;
+
+  const ranked = shortlist.map((candidate, index) => ({
+    ...candidate,
+    score: (isTeslaStation(candidate.station) ? 10 : 0)
+      + Math.min(candidate.station.totalCount, 6) * 5
+      + (index === 0 ? 30 : index === 1 ? 20 : 0)
+      + arrivalBufferPoints(candidate.arrivalBufferPct),
   }));
   ranked.sort((a, b) => b.score - a.score || b.progressKm - a.progressKm);
   const best = ranked[0];
