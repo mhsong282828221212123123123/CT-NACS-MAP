@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 import { TriangleAlert } from 'lucide-react';
+import { isMobileDevice } from '../utils/geo';
 
 interface WaypointWarningToastProps {
   stationName: string;
@@ -30,6 +31,7 @@ export function WaypointWarningToast({ stationName, band, message, onCancel, onC
       ref={dialogRef}
       className="waypoint-warning-toast"
       data-band={band}
+      data-position={isMobileDevice() ? 'bottom' : 'center'}
       role="alertdialog"
       aria-labelledby="waypoint-warning-title"
       aria-describedby="waypoint-warning-message"

@@ -4085,6 +4085,11 @@ body,
   box-shadow: 0 12px 38px #0c171648;
 }
 
+.waypoint-warning-toast[data-position='center'] {
+  inset: 0;
+  margin: auto;
+}
+
 .waypoint-warning-toast[data-band='red'] {
   --warning-accent: #a32631;
   --warning-tint: #ffe7e9;
