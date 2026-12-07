@@ -360,25 +360,31 @@ export function TeslaLinkModal({
               </div>
 
               <div className="tesla-safety-note">
-                <Info size={14} />
-                <span>
-                  목적지 및 추천 충전소 도착 시 <strong>배터리 10% 이상</strong>이 남도록 계산하며,
-                  고속 주행·기온 변화 등을 고려한 <strong>안전마진({currentMargin}%)</strong>이
-                  포함되어 있습니다.
-                </span>
+                <Info size={14} aria-hidden="true" />
+                <div className="tesla-summary-lines">
+                  <p>목적지와 추천 충전소에는 <strong>배터리 10% 이상</strong> 남기도록 계산합니다.</p>
+                  <p>고속 주행과 기온 변화를 고려해 <strong>안전마진 {currentMargin}%</strong>를 반영합니다.</p>
+                </div>
               </div>
             </>
           )}
 
           {vehicleState.enabled && hasTelemetry && (
             <div className="tesla-active-pill">
-              <BatteryCharging size={14} />
-              <span>
-                현재 적용: <strong>{vehicleState.batteryLevel}%</strong> · 예상{' '}
-                <strong>{vehicleState.estRangeKm}km</strong> (안전마진 {currentMargin}% 포함 도착
-                최소 10% 유지)
-                {vehicleState.vehicleName ? ` · ${vehicleState.vehicleName}` : ''}
-              </span>
+              <BatteryCharging size={14} aria-hidden="true" />
+              <div className="tesla-summary-lines">
+                <p className="tesla-summary-metrics">
+                  <span>배터리 <strong>{vehicleState.batteryLevel}%</strong></span>
+                  <span>예상 주행거리 <strong>{vehicleState.estRangeKm}km</strong></span>
+                </p>
+                <p className="tesla-summary-metrics">
+                  <span>안전마진 <strong>{currentMargin}%</strong></span>
+                  <span>도착 배터리 <strong>최소 10%</strong></span>
+                </p>
+                {vehicleState.vehicleName && (
+                  <p className="tesla-summary-vehicle">{vehicleState.vehicleName}</p>
+                )}
+              </div>
             </div>
           )}
 
