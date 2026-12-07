@@ -490,6 +490,7 @@ export function TeslaLinkModal({
           {apiError && <div className="tesla-feedback error">{apiError}</div>}
           {apiInfo && <div className="tesla-feedback info">{apiInfo}</div>}
         </section>
+        <a className="settings-guide-link" href={`${import.meta.env.BASE_URL}guide/`}>지도 이용 안내</a>
       </div>
     </div>
   );

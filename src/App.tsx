@@ -13,6 +13,10 @@ import {
   Search,
   Settings,
   ShieldAlert,
+  SlidersHorizontal,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Zap,
   X,
 } from 'lucide-react';
 import { NaverMap } from './components/NaverMap';
@@ -263,6 +267,16 @@ function insertWaypointInOrder(
 
 const VEHICLE_STATE_STORAGE_KEY = 'ct_nacs_vehicle_state_v1';
 const TESLA_SESSION_STORAGE_KEY = 'ct_nacs_tesla_session_v1';
+const DEFAULT_FILTERS: FilterState = {
+    query: '',
+    type: 'all',
+    onlySupercharger: false,
+    excludeSupercharger: false,
+    onlyAvailable: false,
+    onlyFreeParking: false,
+    onlyPublic: false,
+  };
+
 const EXPLORER_UI_KEY = 'ct_nacs_explorer_ui_v1';
 const THEME_STORAGE_KEY = 'ct_nacs_theme_v1';
 const VEHICLE_AUTO_REFRESH_MS = 30 * 60 * 1000;
@@ -357,6 +371,7 @@ export function App() {
       return false;
     }
   });
+  const [listCollapsed, setListCollapsed] = useState(false);
   const [filtersExpanded, setFiltersExpanded] = useState(false);
   function changeExplorerUi(enabled: boolean) {
     setExplorerUi(enabled);
@@ -431,15 +446,9 @@ export function App() {
     seq: 0,
   });
 
-  const [filters, setFilters] = useState<FilterState>({
-    query: '',
-    type: 'all',
-    onlySupercharger: false,
-    excludeSupercharger: false,
-    onlyAvailable: false,
-    onlyFreeParking: false,
-    onlyPublic: false,
-  });
+  const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTERS);
+  const hasFilter = filters.type !== 'all' || filters.onlySupercharger || filters.excludeSupercharger ||
+    filters.onlyAvailable || filters.onlyFreeParking || filters.onlyPublic;
 
   const initialSharedRoute = useMemo(() => {
     if (typeof window === 'undefined') return null;
@@ -1926,18 +1935,19 @@ export function App() {
         </div>
       )}
 
-      <main className="main-layout">
+      <main className={`main-layout ${explorerUi && listCollapsed ? 'map-wide' : ''}`}>
+        {explorerUi && listCollapsed && (
+          <button className="explorer-reopen" onClick={() => setListCollapsed(false)}>
+            <PanelLeftOpen size={18} /> 충전소 목록
+          </button>
+        )}
         <aside className={`sidebar ${mobileView === 'list' ? 'mobile-visible' : ''}`}>
           <div className={`search-filter-box ${explorerUi && !filtersExpanded ? 'filters-collapsed' : ''}`}>
             {explorerUi && (
               <div className="explorer-heading">
                 <h2>충전소 찾기</h2>
-                <button type="button" aria-expanded={filtersExpanded}
-                  onClick={() => setFiltersExpanded(!filtersExpanded)}>
-                  필터 {filtersExpanded ? '접기' : '열기'}
-                  <strong>{[filters.type !== 'all', filters.onlySupercharger, filters.excludeSupercharger,
-                    filters.onlyAvailable, filters.onlyFreeParking, filters.onlyPublic].filter(Boolean).length}</strong>
-                </button>
+                <button className="explorer-fold" aria-label="목록 접고 지도 넓게 보기"
+                  onClick={() => setListCollapsed(true)}><PanelLeftClose size={18} /></button>
               </div>
             )}
             <label className="search-input-wrap">
@@ -1949,6 +1959,15 @@ export function App() {
                 placeholder="충전소명, 주소, 운영사 검색"
               />
             </label>
+
+            {explorerUi && <div className="explorer-tools">
+              <button type="button" aria-expanded={filtersExpanded}
+                onClick={() => setFiltersExpanded(!filtersExpanded)}>
+                <SlidersHorizontal size={16} /> {filtersExpanded ? '필터 접기' : '필터 열기'}
+              </button>
+              {hasFilter && <button type="button"
+                onClick={() => setFilters({ ...DEFAULT_FILTERS, query: filters.query })}>필터 초기화</button>}
+            </div>}
 
             <div className="chip-row">
               {(
@@ -2021,9 +2040,7 @@ export function App() {
               >
                 외부인 개방
               </button>
-              <a className="brand-ext-link" href={`${import.meta.env.BASE_URL}guide/`}>
-                지도 이용 안내
-              </a>
+
             </div>
           </div>
 
@@ -2048,6 +2065,7 @@ export function App() {
                   >
                     <div className="station-card-top">
                       <span className="station-card-name">
+                        {explorerUi && <Zap className="explorer-pin" size={19} aria-hidden="true" />}
                         {isTesla ? (
                           <span className="operator-tag tesla" title="테슬라코리아">
                             <TeslaEmblem size={10} />
@@ -2370,6 +2388,15 @@ export function App() {
           )}
         </section>
       </main>
+      {explorerUi && <nav className="explorer-dock" aria-label="탐색 메뉴">
+        <button aria-pressed={mobileView === 'map' && !routeModeOpen}
+          onClick={() => setMobileView('map')}><MapIcon />지도</button>
+        <button aria-pressed={mobileView === 'list'}
+          onClick={() => setMobileView('list')}><List />충전소 목록</button>
+        <button aria-pressed={routeModeOpen && mobileView === 'map'}
+          onClick={() => { setMobileView('map'); if (!routeModeOpen || mobileView === 'map') handleToggleRouteMode(); }}>
+          <Route />경로 탐색</button>
+      </nav>}
 
       {!disclaimerDismissed ? (
         <footer className="disclaimer-bar" aria-label="법적 고지 및 면책 조항">
