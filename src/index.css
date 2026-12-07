@@ -4069,3 +4069,86 @@ body,
   background: #4a2227;
   border-color: #c26870;
 }
+
+.waypoint-warning-toast {
+  --warning-accent: #875600;
+  --warning-tint: #fff4d3;
+  position: fixed;
+  inset: auto 0 max(18px, calc(env(safe-area-inset-bottom) + 12px));
+  width: min(420px, calc(100% - 24px));
+  max-height: calc(100dvh - 40px);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--panel);
+  color: var(--explorer-text);
+  box-shadow: 0 12px 38px #0c171648;
+}
+
+.waypoint-warning-toast[data-band='red'] {
+  --warning-accent: #a32631;
+  --warning-tint: #ffe7e9;
+}
+
+.dark-mode .waypoint-warning-toast {
+  --warning-accent: #f5d578;
+  --warning-tint: #473815;
+}
+
+.dark-mode .waypoint-warning-toast[data-band='red'] {
+  --warning-accent: #ffb8bf;
+  --warning-tint: #4a2227;
+}
+
+.waypoint-warning-toast::backdrop {
+  background: rgb(10 20 18 / 32%);
+  backdrop-filter: blur(5px);
+}
+
+.waypoint-warning-content {
+  padding: 16px;
+}
+
+.waypoint-warning-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--warning-accent);
+}
+
+.waypoint-warning-heading h2 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.waypoint-warning-content p {
+  margin: 8px 0 14px;
+  font-size: 14px;
+  line-height: 1.55;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.waypoint-warning-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.waypoint-warning-actions button {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel);
+  color: var(--explorer-text);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.waypoint-warning-actions button:last-child {
+  border-color: var(--warning-accent);
+  background: var(--warning-tint);
+  color: var(--warning-accent);
+}

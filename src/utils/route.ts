@@ -53,9 +53,11 @@ export function waypointRangeWarning(station: Coordinates, route: ActiveRoute, a
   if (!index) return null;
   const km = routeProgressKmAt(station, index, route.summary.distance / 1000);
   const band = routeRangeWarningBand(km, advice);
-  if (band === 'red') return '현재 배터리 충전 상태로는 이 경유지에 도달하지 못할 것으로 예상됩니다. 먼저 충전하세요.';
+  if (band === 'red') {
+    return { band, message: '현재 배터리 충전 상태로는 이 경유지에 도달하지 못할 것으로 예상됩니다. 먼저 충전하세요.' };
+  }
   if (band === 'yellow') {
-    return '안전마진을 넘어서는 구간입니다. 운전 스타일이나 외부 온도에 따라 이 경유지에 도달하지 못할 수 있습니다.';
+    return { band, message: '안전마진을 넘어서는 구간입니다. 운전 스타일이나 외부 온도에 따라 이 경유지에 도달하지 못할 수 있습니다.' };
   }
   return null;
 }

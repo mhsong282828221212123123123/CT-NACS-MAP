@@ -23,6 +23,7 @@ import { RoutePanel } from './components/RoutePanel';
 import { StationDetail } from './components/StationDetail';
 import { TeslaEmblem } from './components/TeslaEmblem';
 import { TeslaLinkModal } from './components/TeslaLinkModal';
+import { WaypointWarningToast } from './components/WaypointWarningToast';
 import type {
   ActiveRoute,
   Coordinates,
@@ -1529,21 +1530,42 @@ function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [mapContextPrompt]);
 
-  const confirmWaypoint = useCallback((station: NacsStationWithDistance, route = activeRoute) => {
-    if (!route || !rangeAdvice?.active) return true;
-    const warning = waypointRangeWarning(station, route, rangeAdvice);
-    return !warning || window.confirm(`${station.statNm}\n\n${warning}\n\n경유지로 추가할까요?`);
+  const [pendingWaypoint, setPendingWaypoint] = useState<{
+    stationName: string;
+    warning: NonNullable<ReturnType<typeof waypointRangeWarning>>;
+    route: ActiveRoute | null;
+    apply: () => void;
+  } | null>(null);
+
+  const confirmWaypoint = useCallback((
+    station: NacsStationWithDistance,
+    apply: () => void,
+    route = activeRoute,
+  ) => {
+    const warning = route && rangeAdvice?.active ? waypointRangeWarning(station, route, rangeAdvice) : null;
+    if (warning) {
+      setPendingWaypoint({ stationName: station.statNm, warning, route: activeRoute, apply });
+    } else {
+      apply();
+    }
   }, [activeRoute, rangeAdvice]);
 
   const handleToggleStationWaypoint = useCallback(
     (station: NacsStationWithDistance) => {
       const existingIdx = routeWaypoints.findIndex((wp) => wp.statId === station.statId);
-      let nextWaypoints: RoutePoint[];
+      const applyWaypoints = (nextWaypoints: RoutePoint[]) => {
+        setRouteWaypoints(nextWaypoints);
+        if (routeStart && routeGoal) {
+          void requestRoute(routeStart, routeGoal, nextWaypoints, routeOption);
+        }
+      };
       if (existingIdx >= 0) {
-        nextWaypoints = routeWaypoints.filter((_, i) => i !== existingIdx);
-      } else {
-        if (routeWaypoints.length >= MAX_ROUTE_WAYPOINTS || !confirmWaypoint(station)) return;
-        nextWaypoints = insertWaypointInOrder(
+        applyWaypoints(routeWaypoints.filter((_, i) => i !== existingIdx));
+        return;
+      }
+      if (routeWaypoints.length >= MAX_ROUTE_WAYPOINTS) return;
+      confirmWaypoint(station, () => {
+        applyWaypoints(insertWaypointInOrder(
           routeWaypoints,
           {
             lat: station.lat,
@@ -1553,12 +1575,8 @@ function App() {
           },
           station.routeProgressKm,
           routeIndex,
-        );
-      }
-      setRouteWaypoints(nextWaypoints);
-      if (routeStart && routeGoal) {
-        void requestRoute(routeStart, routeGoal, nextWaypoints, routeOption);
-      }
+        ));
+      });
     },
     [routeWaypoints, routeStart, routeGoal, routeOption, routeIndex, requestRoute, confirmWaypoint],
   );
@@ -1567,32 +1585,33 @@ function App() {
     (rec: RouteRecommendation) => {
       if (!routeStart || !routeGoal) return;
       const route = rec.previewRoute?.option === routeOption ? rec.previewRoute : activeRoute;
-      if (!confirmWaypoint(rec.station, route)) return;
-      const wp: RoutePoint = {
-        lat: rec.station.lat,
-        lng: rec.station.lng,
-        label: rec.station.statNm,
-        statId: rec.station.statId,
-      };
-      const nextWaypoints = insertWaypointInOrder(
-        routeWaypoints,
-        wp,
-        rec.station.routeProgressKm,
-        routeIndex,
-      );
-      recReqSeqRef.current += 1;
-      setRecLoading(false);
-      setRouteWaypoints(nextWaypoints);
-      setShowRecsManually(false);
-      setRecommendations([]);
-      setMobileView('map');
+      confirmWaypoint(rec.station, () => {
+        const wp: RoutePoint = {
+          lat: rec.station.lat,
+          lng: rec.station.lng,
+          label: rec.station.statNm,
+          statId: rec.station.statId,
+        };
+        const nextWaypoints = insertWaypointInOrder(
+          routeWaypoints,
+          wp,
+          rec.station.routeProgressKm,
+          routeIndex,
+        );
+        recReqSeqRef.current += 1;
+        setRecLoading(false);
+        setRouteWaypoints(nextWaypoints);
+        setShowRecsManually(false);
+        setRecommendations([]);
+        setMobileView('map');
 
-      if (rec.previewRoute && rec.previewRoute.option === routeOption) {
-        setActiveRoute(rec.previewRoute);
-        setRouteError(null);
-      } else {
-        void requestRoute(routeStart, routeGoal, nextWaypoints, routeOption);
-      }
+        if (rec.previewRoute && rec.previewRoute.option === routeOption) {
+          setActiveRoute(rec.previewRoute);
+          setRouteError(null);
+        } else {
+          void requestRoute(routeStart, routeGoal, nextWaypoints, routeOption);
+        }
+      }, route);
     },
     [routeStart, routeGoal, routeWaypoints, routeOption, routeIndex, requestRoute, activeRoute, confirmWaypoint],
   );
@@ -2450,6 +2469,19 @@ function App() {
             </ul>
           </div>
         </div>
+      )}
+
+      {pendingWaypoint && (
+        <WaypointWarningToast
+          stationName={pendingWaypoint.stationName}
+          band={pendingWaypoint.warning.band}
+          message={pendingWaypoint.warning.message}
+          onCancel={() => setPendingWaypoint(null)}
+          onConfirm={() => {
+            setPendingWaypoint(null);
+            if (pendingWaypoint.route === activeRoute) pendingWaypoint.apply();
+          }}
+        />
       )}
 
       {showTeslaModal && (
