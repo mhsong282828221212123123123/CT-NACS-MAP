@@ -31,6 +31,7 @@ import {
   buildKakaoRouteAppUrl,
   buildNaverRouteAppUrl,
   buildShareableRouteUrl,
+  buildShortMapRouteUrl,
   buildTmapAndroidRouteAppUrl,
   buildTmapIosRouteAppUrl,
   calculateEvTollFare,
@@ -38,7 +39,12 @@ import {
   formatRouteDistanceM,
   formatWon,
 } from '../utils/route';
-import { buildSmsShareUrl, isIosShareDevice, loadKakaoShare } from '../utils/routeShare';
+import {
+  buildSmsShareUrl,
+  createShortRouteShareUrl,
+  isIosShareDevice,
+  loadKakaoShare,
+} from '../utils/routeShare';
 import { RouteDetourList } from './RouteDetourList';
 
 interface RoutePanelProps {
@@ -430,7 +436,9 @@ export function RoutePanel({
 }: RoutePanelProps) {
   const [collapsed, setCollapsed] = useState(false);
   const [shareFeedback, setShareFeedback] = useState<string | null>(null);
-  const [previewApi, setPreviewApi] = useState<string | null>(null);
+  const [shortShare, setShortShare] = useState<{ key: string; id: string; url: string } | null>(
+    null,
+  );
   const [kakaoShare, setKakaoShare] = useState<Awaited<ReturnType<typeof loadKakaoShare>>>();
   const lastCollapsedRouteRef = useRef<ActiveRoute | null>(null);
   const shareTimerRef = useRef<number | null>(null);
@@ -468,29 +476,43 @@ export function RoutePanel({
     shareTimerRef.current = window.setTimeout(() => setShareFeedback(null), 2500);
   };
 
-  const effectiveRoute = useMemo(
-    () => (activeRoute ? { ...activeRoute, waypoints } : null),
-    [activeRoute, waypoints],
-  );
+  const effectiveRoute = useMemo(() => {
+    if (!activeRoute) return null;
+    const start =
+      startPoint &&
+      startPoint.lat === activeRoute.start.lat &&
+      startPoint.lng === activeRoute.start.lng &&
+      startPoint.label
+        ? { ...activeRoute.start, label: startPoint.label }
+        : activeRoute.start;
+    const goal =
+      goalPoint &&
+      goalPoint.lat === activeRoute.goal.lat &&
+      goalPoint.lng === activeRoute.goal.lng &&
+      goalPoint.label
+        ? { ...activeRoute.goal, label: goalPoint.label }
+        : activeRoute.goal;
+    return { ...activeRoute, start, goal, waypoints };
+  }, [activeRoute, startPoint, goalPoint, waypoints]);
 
-  const hasRoute = effectiveRoute !== null;
+  const mapShareUrl = effectiveRoute ? buildShareableRouteUrl(effectiveRoute) : '';
   useEffect(() => {
-    if (!hasRoute) return;
+    if (!effectiveRoute || !mapShareUrl) return;
     const controller = new AbortController();
-    fetch(`${apiBase}/health`, { signal: controller.signal })
-      .then(async (response) => {
-        if (!response.ok) return;
-        const health = await response.json();
-        if (!controller.signal.aborted && health.routeSharePreview === true) setPreviewApi(apiBase);
-      })
-      .catch(() => {});
+    if (apiBase) {
+      void createShortRouteShareUrl(apiBase, effectiveRoute, controller.signal).then((result) => {
+        if (!controller.signal.aborted && result) {
+          setShortShare({ key: mapShareUrl, id: result.id, url: result.url });
+        }
+      });
+    }
     loadKakaoShare()
       ?.then((sdk) => {
         if (!controller.signal.aborted) setKakaoShare(sdk);
       })
       .catch(() => {});
     return () => controller.abort();
-  }, [apiBase, hasRoute]);
+  }, [apiBase, effectiveRoute, mapShareUrl]);
 
   const ios = mobile && isIosShareDevice();
   const android = mobile && /Android/i.test(navigator.userAgent);
@@ -499,10 +521,12 @@ export function RoutePanel({
     : effectiveRoute && ios
       ? buildTmapIosRouteAppUrl(effectiveRoute)
       : null;
-  const mapShareUrl = effectiveRoute ? buildShareableRouteUrl(effectiveRoute) : '';
-  const shareUrl = effectiveRoute && previewApi === apiBase
-    ? buildShareableRouteUrl(effectiveRoute, `${apiBase}/share/route`)
-    : mapShareUrl;
+  const workerShareUrl =
+    effectiveRoute && apiBase ? buildShareableRouteUrl(effectiveRoute, `${apiBase}/share/route`) : '';
+  const shortShareInfo = shortShare?.key === mapShareUrl ? shortShare : null;
+  const shortShareUrl = shortShareInfo?.url ?? '';
+  const kakaoShareUrl = shortShareInfo ? buildShortMapRouteUrl(shortShareInfo.id) : mapShareUrl;
+  const primaryShareUrl = shortShareUrl || workerShareUrl || mapShareUrl;
   const shareTitle = effectiveRoute ? `CT NACS 충전지도 · ${effectiveRoute.goal.label || '도착지'}` : '';
   const shareDescription = effectiveRoute
     ? [
@@ -512,18 +536,34 @@ export function RoutePanel({
       ].join(' → ')
     : '';
 
+  const distanceText = activeRoute ? formatRouteDistanceM(activeRoute.summary.distance) : '';
+  const durationText = activeRoute ? formatDurationMs(activeRoute.summary.duration) : '';
+  const evToll = activeRoute ? calculateEvTollFare(activeRoute.summary.tollFare) : null;
+  const tollText = evToll ? formatWon(evToll.discountedFare) : '';
+  const showRecSection = Boolean(activeRoute && showDetourList);
+
   const handleShareRoute = async (chooseKakao = false) => {
-    if (!shareUrl) return;
+    if (!primaryShareUrl) return;
     if (chooseKakao && kakaoShare && effectiveRoute) {
       try {
+        const kakaoText = [
+          shareTitle,
+          shareDescription,
+          distanceText && durationText ? `${distanceText} · 약 ${durationText}` : '',
+        ]
+          .filter(Boolean)
+          .join('\n')
+          .slice(0, 200);
         kakaoShare.Share.sendDefault({
-          objectType: 'feed',
-          content: {
-            title: shareTitle,
-            description: shareDescription,
-            imageUrl: new URL(`${import.meta.env.BASE_URL}icon-512.png`, window.location.origin).href,
-            link: { mobileWebUrl: mapShareUrl, webUrl: mapShareUrl },
-          },
+          objectType: 'text',
+          text: kakaoText,
+          link: { mobileWebUrl: kakaoShareUrl, webUrl: kakaoShareUrl },
+          buttons: [
+            {
+              title: '지도에서 경로 보기',
+              link: { mobileWebUrl: kakaoShareUrl, webUrl: kakaoShareUrl },
+            },
+          ],
         });
         return;
       } catch {
@@ -534,7 +574,7 @@ export function RoutePanel({
     if (typeof navigator.share === 'function') {
       try {
         if (chooseKakao) showTimedFeedback('공유 메뉴에서 카카오톡을 선택하세요');
-        await navigator.share({ title: shareTitle, text: shareDescription, url: shareUrl });
+        await navigator.share({ title: shareTitle, text: shareDescription, url: primaryShareUrl });
         return;
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return;
@@ -542,18 +582,12 @@ export function RoutePanel({
     }
 
     try {
-      await navigator.clipboard.writeText(shareUrl);
+      await navigator.clipboard.writeText(primaryShareUrl);
       showTimedFeedback(chooseKakao ? '링크를 복사했습니다. 카카오톡에 붙여넣으세요' : '경로 링크가 복사되었습니다');
     } catch {
       showTimedFeedback('경로 링크를 복사하지 못했습니다');
     }
   };
-
-  const distanceText = activeRoute ? formatRouteDistanceM(activeRoute.summary.distance) : '';
-  const durationText = activeRoute ? formatDurationMs(activeRoute.summary.duration) : '';
-  const evToll = activeRoute ? calculateEvTollFare(activeRoute.summary.tollFare) : null;
-  const tollText = evToll ? formatWon(evToll.discountedFare) : '';
-  const showRecSection = Boolean(activeRoute && showDetourList);
 
   return (
     <section className={`route-panel ${collapsed ? 'is-collapsed' : ''}`} aria-label="경로상 충전소 탐색">
@@ -885,7 +919,7 @@ export function RoutePanel({
               <MessageCircle size={13} /> 카카오톡
             </button>
             {mobile && (
-              <a className="route-nav-btn share" href={buildSmsShareUrl(shareTitle, mapShareUrl, ios)}>
+              <a className="route-nav-btn share" href={buildSmsShareUrl(shareTitle, primaryShareUrl, ios)}>
                 <MessageSquare size={13} /> 문자 메시지
               </a>
             )}

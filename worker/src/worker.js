@@ -176,7 +176,7 @@ function getCorsHeaders(request, env) {
     origin && ((allowedOrigin && origin === allowedOrigin) || isLocal) ? origin : '';
 
   const headers = {
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, HEAD, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, X-Tesla-Session',
     Vary: 'Origin',
   };
@@ -888,47 +888,141 @@ async function teslaApiFetch(session, env, sessionId, apiPath, init = {}, reques
 }
 
 const ROUTE_MAP_URL = 'https://mhsong282828221212123123123.github.io/CT-NACS-MAP/';
+const SHARE_ROUTE_KV_PREFIX = 'route_share:';
+const SHARE_ROUTE_TTL_SECONDS = 90 * 24 * 60 * 60;
+const BASE62_ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
 function escapeHtml(value) {
   const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
   return value.replace(/[&<>"']/g, (character) => entities[character]);
 }
 
-function routeSharePreview(url) {
-  const params = url.searchParams;
-  const validPoint = (value) => {
-    const [lat, lng, ...extra] = (value ?? '').split(',');
-    return extra.length === 0 && lat?.trim() && lng?.trim() && isValidKoreaCoord(Number(lat), Number(lng));
+function parseSharePoint(value) {
+  const raw = decodeURIComponentSafe(normalizeText(value));
+  const parts = raw.split(',');
+  if (parts.length !== 2) return null;
+  const latStr = parts[0].trim();
+  const lngStr = parts[1].trim();
+  if (!latStr || !lngStr) return null;
+  const lat = Number(latStr);
+  const lng = Number(lngStr);
+  if (!isValidKoreaCoord(lat, lng)) return null;
+  return { lat, lng, formatted: `${lat.toFixed(5)},${lng.toFixed(5)}` };
+}
+
+function normalizeShareWaypoints(rawList) {
+  if (!Array.isArray(rawList)) return [];
+  const normalized = [];
+  for (const item of rawList.slice(0, 3)) {
+    const raw = decodeURIComponentSafe(normalizeText(item));
+    const firstComma = raw.indexOf(',');
+    const secondComma = firstComma >= 0 ? raw.indexOf(',', firstComma + 1) : -1;
+    if (firstComma < 0 || secondComma < 0) continue;
+    const thirdComma = raw.indexOf(',', secondComma + 1);
+
+    const latStr = raw.slice(0, firstComma).trim();
+    const lngStr = raw.slice(firstComma + 1, secondComma).trim();
+    if (!latStr || !lngStr) continue;
+    const lat = Number(latStr);
+    const lng = Number(lngStr);
+    if (!isValidKoreaCoord(lat, lng)) continue;
+
+    const statId = (thirdComma >= 0
+      ? raw.slice(secondComma + 1, thirdComma)
+      : raw.slice(secondComma + 1)
+    )
+      .trim()
+      .slice(0, 40);
+    const label = (thirdComma >= 0 ? raw.slice(thirdComma + 1) : '')
+      .trim()
+      .slice(0, 100);
+
+    normalized.push(`${lat.toFixed(5)},${lng.toFixed(5)},${statId},${label}`);
+  }
+  return normalized;
+}
+
+function buildRouteMapUrlFromData({ rs, rsn, rg, rgn, ro, rw }) {
+  const queryParts = [
+    'route=1',
+    `rs=${rs}`,
+    `rsn=${encodeURIComponent(rsn)}`,
+    `rg=${rg}`,
+    `rgn=${encodeURIComponent(rgn)}`,
+    `ro=${encodeURIComponent(ro)}`,
+  ];
+  for (const stop of rw ?? []) {
+    queryParts.push(`rw=${encodeURIComponent(stop)}`);
+  }
+  return `${ROUTE_MAP_URL}?${queryParts.join('&')}`;
+}
+
+async function computeShortRouteId(canonicalJson) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonicalJson));
+  const bytes = new Uint8Array(digest);
+  let id = '';
+  for (let i = 0; i < 10; i++) {
+    id += BASE62_ALPHABET[bytes[i] % BASE62_ALPHABET.length];
+  }
+  return id;
+}
+
+function routeShareErrorHtmlResponse(status, heading, detail, isHead) {
+  const headers = {
+    'Content-Type': 'text/html; charset=utf-8',
+    'Content-Disposition': 'inline',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
   };
-  if (params.get('route') !== '1' || !validPoint(params.get('rs')) || !validPoint(params.get('rg'))) {
-    return new Response('경로가 올바르지 않습니다.', {
-      status: 400,
-      headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-    });
+  if (isHead) {
+    return new Response(null, { status, headers });
+  }
+  const safeHeading = escapeHtml(heading);
+  const safeDetail = escapeHtml(detail);
+  const safeMapUrl = escapeHtml(ROUTE_MAP_URL);
+  return new Response(`<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${safeHeading} · CT NACS 충전지도</title>
+<style>
+body{margin:0;padding:24px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#0f172a;color:#f1f5f9;display:flex;align-items:center;justify-content:center;min-height:100vh;box-sizing:border-box}
+main{max-width:420px;background:#1e293b;border:1px solid #334155;border-radius:14px;padding:24px;text-align:center}
+h1{font-size:18px;margin:0 0 10px}
+p{font-size:14px;line-height:1.5;color:#cbd5e1;margin:0 0 20px}
+a{display:inline-block;padding:10px 18px;border-radius:8px;background:#3b82f6;color:#fff;text-decoration:none;font-weight:600;font-size:14px}
+</style>
+</head>
+<body>
+<main><h1>${safeHeading}</h1><p>${safeDetail}</p><a href="${safeMapUrl}">CT NACS 충전지도로 이동</a></main>
+</body>
+</html>`, { status, headers });
+}
+
+function routeShareHtmlResponse(mapHref, start, goal, stopCount, canonicalShareHref, isHead) {
+  const headers = {
+    'Content-Type': 'text/html; charset=utf-8',
+    'Content-Disposition': 'inline',
+    'Cache-Control': 'public, max-age=300',
+    'Referrer-Policy': 'no-referrer',
+    'X-Content-Type-Options': 'nosniff',
+  };
+  if (isHead) {
+    return new Response(null, { status: 200, headers });
   }
 
-  const map = new URL(ROUTE_MAP_URL);
-  for (const key of ['route', 'rs', 'rsn', 'rg', 'rgn', 'ro']) {
-    const value = params.get(key);
-    if (value !== null) map.searchParams.set(key, value);
-  }
-  const stops = params.getAll('rw').slice(0, 3);
-  for (const stop of stops) map.searchParams.append('rw', stop);
-
-  const start = normalizeText(params.get('rsn')).slice(0, 100) || '출발지';
-  const goal = normalizeText(params.get('rgn')).slice(0, 100) || '도착지';
   const title = escapeHtml(`CT NACS 충전지도 · ${goal}`);
-  const description = escapeHtml(`${start} → ${goal}${stops.length ? ` · 경유 ${stops.length}곳` : ''}`);
-  const image = new URL('icon-512.png', map).href;
-  const share = new URL('/share/route', url);
-  share.search = map.search;
+  const description = escapeHtml(`${start} → ${goal}${stopCount ? ` · 경유 ${stopCount}곳` : ''}`);
+  const image = escapeHtml(new URL('icon-512.png', ROUTE_MAP_URL).href);
+  const safeMapHref = escapeHtml(mapHref);
+  const safeCanonical = escapeHtml(canonicalShareHref);
 
   return new Response(`<!doctype html>
 <html lang="ko">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex, nofollow">
 <title>${title}</title>
 <meta name="description" content="${description}">
 <meta property="og:type" content="website">
@@ -936,21 +1030,177 @@ function routeSharePreview(url) {
 <meta property="og:title" content="${title}">
 <meta property="og:description" content="${description}">
 <meta property="og:image" content="${image}">
-<meta property="og:url" content="${escapeHtml(share.href)}">
+<meta property="og:url" content="${safeCanonical}">
 <meta name="twitter:card" content="summary">
+<meta http-equiv="refresh" content="0;url=${safeMapHref}">
 </head>
 <body>
-<main><h1>${title}</h1><p>${description}</p><a id="route" href="${escapeHtml(map.href)}">지도에서 경로 열기</a></main>
+<main><h1>${title}</h1><p>${description}</p><a id="route" href="${safeMapHref}">지도에서 경로 열기</a></main>
 <script>location.replace(document.getElementById('route').href);</script>
 </body>
-</html>`, {
-    headers: {
-      'Content-Type': 'text/html; charset=utf-8',
-      'Cache-Control': 'no-store',
-      'Referrer-Policy': 'no-referrer',
-      'X-Content-Type-Options': 'nosniff',
-    },
+</html>`, { status: 200, headers });
+}
+
+async function handleCreateShortRoute(request, env, url) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ ok: false, error: '올바른 JSON 요청이 아닙니다.' }, 400, request, env);
+  }
+
+  const startPoint = parseSharePoint(body?.rs);
+  const goalPoint = parseSharePoint(body?.rg);
+  if (!startPoint || !goalPoint) {
+    return jsonResponse(
+      { ok: false, error: '유효한 출발지·도착지 좌표가 필요합니다.' },
+      400,
+      request,
+      env,
+    );
+  }
+
+  if (!env.STATUS_KV) {
+    return jsonResponse({ ok: false, error: 'STATUS_KV not configured' }, 503, request, env);
+  }
+
+  const rawOption = normalizeText(body?.ro);
+  const ro = ALLOWED_ROUTE_OPTIONS.has(rawOption) ? rawOption : 'traoptimal';
+  const rsn = decodeURIComponentSafe(normalizeText(body?.rsn)).slice(0, 100) || '출발지';
+  const rgn = decodeURIComponentSafe(normalizeText(body?.rgn)).slice(0, 100) || '도착지';
+  const rw = normalizeShareWaypoints(body?.rw);
+
+  const payload = {
+    rs: startPoint.formatted,
+    rsn,
+    rg: goalPoint.formatted,
+    rgn,
+    ro,
+    rw,
+  };
+  const canonicalJson = JSON.stringify(payload);
+  const id = await computeShortRouteId(canonicalJson);
+  await env.STATUS_KV.put(`${SHARE_ROUTE_KV_PREFIX}${id}`, canonicalJson, {
+    expirationTtl: SHARE_ROUTE_TTL_SECONDS,
   });
+
+  const mapUrl = buildRouteMapUrlFromData(payload);
+  return jsonResponse(
+    {
+      ok: true,
+      id,
+      url: `${url.origin}/r/${id}`,
+      mapUrl,
+    },
+    200,
+    request,
+    env,
+    { 'Cache-Control': 'no-store' },
+  );
+}
+
+async function handleShortRouteRedirect(request, env, url, id) {
+  const isHead = request.method === 'HEAD';
+  const wantsJson = url.searchParams.get('format') === 'json';
+  if (!env.STATUS_KV) {
+    if (wantsJson) {
+      return jsonResponse({ ok: false, error: 'STATUS_KV not configured' }, 503, request, env);
+    }
+    return routeShareErrorHtmlResponse(
+      503,
+      '공유 경로를 불러올 수 없습니다',
+      '일시적인 서버 설정 오류입니다. 잠시 후 다시 시도해 주세요.',
+      isHead,
+    );
+  }
+
+  const stored = await env.STATUS_KV.get(`${SHARE_ROUTE_KV_PREFIX}${id}`, { type: 'json' }).catch(
+    () => null,
+  );
+  const startPoint = stored ? parseSharePoint(stored.rs) : null;
+  const goalPoint = stored ? parseSharePoint(stored.rg) : null;
+  if (!stored || !startPoint || !goalPoint) {
+    if (wantsJson) {
+      return jsonResponse(
+        { ok: false, error: '공유된 경로를 찾을 수 없습니다.' },
+        404,
+        request,
+        env,
+        { 'Cache-Control': 'no-store' },
+      );
+    }
+    return routeShareErrorHtmlResponse(
+      404,
+      '공유된 경로를 찾을 수 없습니다',
+      '공유 링크가 만료되었거나 주소가 올바르지 않습니다.',
+      isHead,
+    );
+  }
+
+  const normalized = {
+    rs: startPoint.formatted,
+    rsn: normalizeText(stored.rsn).slice(0, 100) || '출발지',
+    rg: goalPoint.formatted,
+    rgn: normalizeText(stored.rgn).slice(0, 100) || '도착지',
+    ro: ALLOWED_ROUTE_OPTIONS.has(stored.ro) ? stored.ro : 'traoptimal',
+    rw: normalizeShareWaypoints(stored.rw),
+  };
+  if (wantsJson) {
+    return jsonResponse(
+      {
+        ok: true,
+        id,
+        ...normalized,
+      },
+      200,
+      request,
+      env,
+      { 'Cache-Control': 'public, max-age=300' },
+    );
+  }
+
+  const mapUrl = buildRouteMapUrlFromData(normalized);
+  return routeShareHtmlResponse(
+    mapUrl,
+    normalized.rsn,
+    normalized.rgn,
+    normalized.rw.length,
+    `${url.origin}/r/${id}`,
+    isHead,
+  );
+}
+
+function routeSharePreview(request, url) {
+  const isHead = request.method === 'HEAD';
+  const params = url.searchParams;
+  const startPoint = parseSharePoint(params.get('rs'));
+  const goalPoint = parseSharePoint(params.get('rg'));
+  if (params.get('route') !== '1' || !startPoint || !goalPoint) {
+    return routeShareErrorHtmlResponse(
+      400,
+      '경로가 올바르지 않습니다',
+      '공유 링크 일부가 잘렸거나 형식이 올바르지 않습니다.',
+      isHead,
+    );
+  }
+
+  const rawOption = normalizeText(params.get('ro'));
+  const ro = ALLOWED_ROUTE_OPTIONS.has(rawOption) ? rawOption : 'traoptimal';
+  const start = decodeURIComponentSafe(normalizeText(params.get('rsn'))).slice(0, 100) || '출발지';
+  const goal = decodeURIComponentSafe(normalizeText(params.get('rgn'))).slice(0, 100) || '도착지';
+  const stops = normalizeShareWaypoints(params.getAll('rw'));
+  const mapUrl = buildRouteMapUrlFromData({
+    rs: startPoint.formatted,
+    rsn: start,
+    rg: goalPoint.formatted,
+    rgn: goal,
+    ro,
+    rw: stops,
+  });
+
+  const share = new URL('/share/route', url);
+  share.search = new URL(mapUrl).search;
+  return routeShareHtmlResponse(mapUrl, start, goal, stops.length, share.href, isHead);
 }
 
 export default {
@@ -959,16 +1209,28 @@ export default {
       return new Response(null, { status: 204, headers: getCorsHeaders(request, env) });
     }
 
-    if (request.method !== 'GET' && request.method !== 'POST') {
+    if (request.method !== 'GET' && request.method !== 'HEAD' && request.method !== 'POST') {
       return jsonResponse({ ok: false, error: 'Method Not Allowed' }, 405, request, env);
     }
 
     try {
       const url = new URL(request.url);
-      if (request.method === 'POST' && url.pathname !== '/tesla/disconnect') {
+      if (
+        request.method === 'POST' &&
+        url.pathname !== '/tesla/disconnect' &&
+        url.pathname !== '/share/route'
+      ) {
         return jsonResponse({ ok: false, error: 'Method Not Allowed' }, 405, request, env);
       }
-      if (url.pathname === '/share/route') return routeSharePreview(url);
+      if (url.pathname === '/share/route' && request.method === 'POST') {
+        return await handleCreateShortRoute(request, env, url);
+      }
+      if (url.pathname === '/share/route') return routeSharePreview(request, url);
+
+      const shortMatch = url.pathname.match(/^\/r\/([0-9A-Za-z]{6,24})\/?$/);
+      if (shortMatch && (request.method === 'GET' || request.method === 'HEAD')) {
+        return await handleShortRouteRedirect(request, env, url, shortMatch[1]);
+      }
 
       const apiKey = (env.DATA_GO_KR_API_KEY ?? '').trim();
       const ncpHeaders = getNcpHeaders(env);
@@ -983,6 +1245,7 @@ export default {
             ok: true,
             configured: Boolean(apiKey),
             routeSharePreview: true,
+            routeShortShare: Boolean(env.STATUS_KV),
             ncpConfigured: Boolean(ncpHeaders),
             naverSearchConfigured: Boolean(naverSearchHeaders),
             updatedAt: snapshot?.updatedAt ?? null,

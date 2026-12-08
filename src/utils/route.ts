@@ -580,45 +580,82 @@ export function buildTmapAndroidRouteAppUrl(route: ActiveRoute): string {
   return `intent://route?${encodeQueryPairs(pairs)}#Intent;scheme=tmap;package=com.skt.tmap.ku;end`;
 }
 
-export function buildShareableRouteUrl(route: ActiveRoute, baseHref?: string): string {
-  const fallbackOrigin =
-    typeof window !== 'undefined'
-      ? `${window.location.origin}${window.location.pathname}`
-      : 'https://mhsong282828221212123123123.github.io/CT-NACS-MAP/';
-  const url = new URL(baseHref || fallbackOrigin);
-  const params = new URLSearchParams();
-  params.set('route', '1');
-  params.set('rs', `${route.start.lat.toFixed(5)},${route.start.lng.toFixed(5)}`);
-  params.set('rsn', route.start.label || '출발지');
-  params.set('rg', `${route.goal.lat.toFixed(5)},${route.goal.lng.toFixed(5)}`);
-  params.set('rgn', route.goal.label || '도착지');
-  params.set('ro', route.option);
+function trimShareLabel(label: string | undefined, fallback: string): string {
+  return (label ?? '').trim().slice(0, 60) || fallback;
+}
 
-  for (const wp of route.waypoints.slice(0, MAX_ROUTE_WAYPOINTS)) {
-    params.append(
-      'rw',
-      `${wp.lat.toFixed(5)},${wp.lng.toFixed(5)},${wp.statId || ''},${wp.label || '경유지'}`,
-    );
+function decodeOnceSafe(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
   }
+}
 
-  url.search = params.toString();
+function getNormalizedBaseUrl(): string {
+  const rawPathname =
+    typeof window !== 'undefined' ? window.location.pathname : '/CT-NACS-MAP/';
+  const normalizedPath = rawPathname === '/CT-NACS-MAP' ? '/CT-NACS-MAP/' : rawPathname;
+  return typeof window !== 'undefined'
+    ? `${window.location.origin}${normalizedPath}`
+    : 'https://mhsong282828221212123123123.github.io/CT-NACS-MAP/';
+}
+
+export function buildShortMapRouteUrl(id: string): string {
+  const url = new URL(getNormalizedBaseUrl());
+  url.search = `?r=${encodeURIComponent(id.trim())}`;
   url.hash = '';
   return url.toString();
 }
 
-export function parseSharedRouteFromSearch(search: string): {
+export function buildShareableRouteUrl(route: ActiveRoute, baseHref?: string): string {
+  const url = new URL(baseHref || getNormalizedBaseUrl());
+  const rs = `${route.start.lat.toFixed(5)},${route.start.lng.toFixed(5)}`;
+  const rg = `${route.goal.lat.toFixed(5)},${route.goal.lng.toFixed(5)}`;
+  const queryParts = [
+    'route=1',
+    `rs=${rs}`,
+    `rsn=${encodeURIComponent(trimShareLabel(route.start.label, '출발지'))}`,
+    `rg=${rg}`,
+    `rgn=${encodeURIComponent(trimShareLabel(route.goal.label, '도착지'))}`,
+    `ro=${encodeURIComponent(route.option)}`,
+  ];
+
+  for (const wp of route.waypoints.slice(0, MAX_ROUTE_WAYPOINTS)) {
+    const wpValue = `${wp.lat.toFixed(5)},${wp.lng.toFixed(5)},${(wp.statId || '').trim()},${trimShareLabel(wp.label, '경유지')}`;
+    queryParts.push(`rw=${encodeURIComponent(wpValue)}`);
+  }
+
+  url.search = `?${queryParts.join('&')}`;
+  url.hash = '';
+  return url.toString();
+}
+
+export interface ParsedSharedRoute {
   start: RoutePoint;
   goal: RoutePoint;
   waypoints: RoutePoint[];
   option: RouteOption;
-} | null {
-  if (!search) return null;
-  const params = new URLSearchParams(search);
-  if (params.get('route') !== '1') return null;
+}
 
-  const parsePair = (raw: string | null): Coordinates | null => {
+export function parseSharedRouteIdFromSearch(search: string): string | null {
+  if (!search) return null;
+  const raw = new URLSearchParams(search).get('r')?.trim() ?? '';
+  return /^[0-9A-Za-z]{6,24}$/.test(raw) ? raw : null;
+}
+
+export function parseSharedRoutePayload(payload: {
+  rs?: string | null;
+  rsn?: string | null;
+  rg?: string | null;
+  rgn?: string | null;
+  ro?: string | null;
+  rw?: string[];
+}): ParsedSharedRoute | null {
+  const parsePair = (raw: string | null | undefined): Coordinates | null => {
     if (!raw) return null;
-    const parts = raw.split(',');
+    const decoded = decodeOnceSafe(raw);
+    const parts = decoded.split(',');
     if (parts.length !== 2) return null;
     const lat = Number(parts[0].trim());
     const lng = Number(parts[1].trim());
@@ -626,18 +663,19 @@ export function parseSharedRouteFromSearch(search: string): {
     return { lat, lng };
   };
 
-  const startCoord = parsePair(params.get('rs'));
-  const goalCoord = parsePair(params.get('rg'));
+  const startCoord = parsePair(payload.rs);
+  const goalCoord = parsePair(payload.rg);
   if (!startCoord || !goalCoord) return null;
 
-  const rawOption = params.get('ro');
+  const rawOption = payload.ro ?? null;
   const option: RouteOption =
     rawOption === 'trafast' || rawOption === 'traavoidtoll' || rawOption === 'traoptimal'
       ? rawOption
       : 'traoptimal';
 
   const waypoints: RoutePoint[] = [];
-  for (const rawWp of params.getAll('rw').slice(0, MAX_ROUTE_WAYPOINTS)) {
+  for (const rawWpInput of (payload.rw ?? []).slice(0, MAX_ROUTE_WAYPOINTS)) {
+    const rawWp = decodeOnceSafe(rawWpInput);
     const firstComma = rawWp.indexOf(',');
     const secondComma = firstComma >= 0 ? rawWp.indexOf(',', firstComma + 1) : -1;
     const thirdComma = secondComma >= 0 ? rawWp.indexOf(',', secondComma + 1) : -1;
@@ -664,15 +702,29 @@ export function parseSharedRouteFromSearch(search: string): {
   return {
     start: {
       ...startCoord,
-      label: params.get('rsn')?.trim() || '출발지',
+      label: decodeOnceSafe(payload.rsn ?? '').trim() || '출발지',
     },
     goal: {
       ...goalCoord,
-      label: params.get('rgn')?.trim() || '도착지',
+      label: decodeOnceSafe(payload.rgn ?? '').trim() || '도착지',
     },
     waypoints,
     option,
   };
+}
+
+export function parseSharedRouteFromSearch(search: string): ParsedSharedRoute | null {
+  if (!search) return null;
+  const params = new URLSearchParams(search);
+  if (params.get('route') !== '1') return null;
+  return parseSharedRoutePayload({
+    rs: params.get('rs'),
+    rsn: params.get('rsn'),
+    rg: params.get('rg'),
+    rgn: params.get('rgn'),
+    ro: params.get('ro'),
+    rw: params.getAll('rw'),
+  });
 }
 
 export const ON_ROUTE_RECOMMEND_MIN_COUNT = 3;

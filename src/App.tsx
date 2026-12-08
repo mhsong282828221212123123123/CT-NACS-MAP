@@ -62,6 +62,8 @@ import {
   waypointRangeWarning,
   normalizeSafetyMarginPct,
   parseSharedRouteFromSearch,
+  parseSharedRouteIdFromSearch,
+  parseSharedRoutePayload,
   pickRecommendedOnRouteStation,
 } from './utils/route';
 import {
@@ -521,8 +523,14 @@ function App() {
     if (typeof window === 'undefined') return null;
     return parseSharedRouteFromSearch(window.location.search);
   }, []);
+  const initialSharedRouteId = useMemo(() => {
+    if (typeof window === 'undefined') return null;
+    return parseSharedRouteIdFromSearch(window.location.search);
+  }, []);
 
-  const [routeModeOpen, setRouteModeOpen] = useState<boolean>(() => Boolean(initialSharedRoute));
+  const [routeModeOpen, setRouteModeOpen] = useState<boolean>(() =>
+    Boolean(initialSharedRoute || initialSharedRouteId),
+  );
   const [routeStart, setRouteStart] = useState<RoutePoint | null>(
     () => initialSharedRoute?.start ?? null,
   );
@@ -855,7 +863,7 @@ function App() {
     void loadDataset();
     if (!requestLocationOnLoad) return;
 
-    const shouldMoveMapOnGps = !initialSharedRoute;
+    const shouldMoveMapOnGps = !(initialSharedRoute || initialSharedRouteId);
 
     let permissionStatus: PermissionStatus | null = null;
     const handlePermChange = () => {
@@ -892,7 +900,7 @@ function App() {
     return () => {
       permissionStatus?.removeEventListener('change', handlePermChange);
     };
-  }, [loadDataset, requestGps, initialSharedRoute, requestLocationOnLoad]);
+  }, [loadDataset, requestGps, initialSharedRoute, initialSharedRouteId, requestLocationOnLoad]);
 
   useEffect(() => {
     const AUTO_REFRESH_MS = 60_000;
@@ -1398,15 +1406,58 @@ function App() {
 
   const sharedLoadedRef = useRef(false);
   useEffect(() => {
-    if (sharedLoadedRef.current || !initialSharedRoute) return;
+    if (sharedLoadedRef.current) return;
+    if (initialSharedRoute) {
+      sharedLoadedRef.current = true;
+      void requestRoute(
+        initialSharedRoute.start,
+        initialSharedRoute.goal,
+        initialSharedRoute.waypoints,
+        initialSharedRoute.option,
+      );
+      return;
+    }
+    if (!initialSharedRouteId || !STATUS_API_BASE) return;
     sharedLoadedRef.current = true;
-    void requestRoute(
-      initialSharedRoute.start,
-      initialSharedRoute.goal,
-      initialSharedRoute.waypoints,
-      initialSharedRoute.option,
-    );
-  }, [initialSharedRoute, requestRoute]);
+    setRouteLoading(true);
+    setRouteError(null);
+    let completed = false;
+    const controller = new AbortController();
+    fetch(`${STATUS_API_BASE}/r/${encodeURIComponent(initialSharedRouteId)}?format=json`, {
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]),
+    })
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const payload = (await res.json()) as {
+          ok?: boolean;
+          rs?: string;
+          rsn?: string;
+          rg?: string;
+          rgn?: string;
+          ro?: string;
+          rw?: string[];
+        };
+        const parsed = payload.ok ? parseSharedRoutePayload(payload) : null;
+        if (!parsed) throw new Error('Invalid shared route payload');
+        if (controller.signal.aborted) return;
+        completed = true;
+        setRouteStart(parsed.start);
+        setRouteGoal(parsed.goal);
+        setRouteWaypoints(parsed.waypoints);
+        setRouteOption(parsed.option);
+        void requestRoute(parsed.start, parsed.goal, parsed.waypoints, parsed.option);
+      })
+      .catch(() => {
+        if (controller.signal.aborted) return;
+        completed = true;
+        setRouteLoading(false);
+        setRouteError('공유된 경로를 불러오지 못했습니다.');
+      });
+    return () => {
+      if (!completed) sharedLoadedRef.current = false;
+      controller.abort();
+    };
+  }, [initialSharedRoute, initialSharedRouteId, requestRoute]);
 
   const handleToggleRouteMode = useCallback(() => {
     if (routeModeOpen) {
