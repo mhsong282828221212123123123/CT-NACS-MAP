@@ -275,6 +275,7 @@ function PointField({
   const candidates = [...localCandidates, ...remoteResults];
   const showDropdown =
     focused && (candidates.length > 0 || searching || Boolean(searchNotice));
+  const isGpsStart = role === 'start' && point?.label === '내 현재 위치';
 
   return (
     <div className="route-field-wrap" ref={wrapRef}>
@@ -284,7 +285,13 @@ function PointField({
           <input
             type="text"
             value={text}
-            onFocus={() => setFocused(true)}
+            onFocus={() => {
+              setFocused(true);
+              if (isGpsStart && text === point.label) setText('');
+            }}
+            onBlur={() => {
+              if (isGpsStart && !text.trim()) setText(point.label);
+            }}
             onChange={(e) => {
               setText(e.target.value);
               setRemoteResults([]);
@@ -316,7 +323,13 @@ function PointField({
           <button
             type="button"
             className="route-mini-btn"
-            onClick={onUseMyLocation}
+            onClick={() => {
+              onUseMyLocation();
+              setText('내 현재 위치');
+              setRemoteResults([]);
+              setSearchNotice(null);
+              setFocused(false);
+            }}
             title="현재 GPS 위치를 출발지로 사용"
           >
             <Crosshair size={12} />
