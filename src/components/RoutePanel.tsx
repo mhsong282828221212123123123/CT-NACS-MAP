@@ -31,6 +31,7 @@ import {
   buildKakaoRouteAppUrl,
   buildNaverRouteAppUrl,
   buildShareableRouteUrl,
+  buildTmapAndroidRouteAppUrl,
   buildTmapIosRouteAppUrl,
   calculateEvTollFare,
   formatDurationMs,
@@ -492,7 +493,12 @@ export function RoutePanel({
   }, [apiBase, hasRoute]);
 
   const ios = mobile && isIosShareDevice();
-  const tmapUrl = ios && effectiveRoute ? buildTmapIosRouteAppUrl(effectiveRoute) : null;
+  const android = mobile && /Android/i.test(navigator.userAgent);
+  const tmapUrl = effectiveRoute && android
+    ? buildTmapAndroidRouteAppUrl(effectiveRoute)
+    : effectiveRoute && ios
+      ? buildTmapIosRouteAppUrl(effectiveRoute)
+      : null;
   const shareUrl = effectiveRoute
     ? buildShareableRouteUrl(effectiveRoute, previewApi === apiBase ? `${apiBase}/share/route` : undefined)
     : '';

@@ -537,23 +537,47 @@ export function buildKakaoRouteAppUrl(route: ActiveRoute): string {
 
 export const TMAP_IOS_WAYPOINT_LIMIT = 2;
 
+function tmapPointPairs(prefix: string, point: RoutePoint, fallback: string): Array<[string, string]> {
+  return [
+    [`${prefix}name`, point.label || fallback],
+    [`${prefix}x`, point.lng.toFixed(6)],
+    [`${prefix}y`, point.lat.toFixed(6)],
+  ];
+}
+
 export function buildTmapIosRouteAppUrl(route: ActiveRoute): string | null {
   if (route.waypoints.length > TMAP_IOS_WAYPOINT_LIMIT) return null;
-
-  const pairs: Array<[string, string]> = [];
-  const addPoint = (prefix: string, point: RoutePoint, fallback: string) => {
-    pairs.push(
-      [`${prefix}name`, point.label || fallback],
-      [`${prefix}x`, point.lng.toFixed(6)],
-      [`${prefix}y`, point.lat.toFixed(6)],
-    );
-  };
-  addPoint('start', route.start, '출발지');
-  addPoint('goal', route.goal, '도착지');
-  route.waypoints.forEach((waypoint, index) => {
-    addPoint(`via${index + 1}`, waypoint, `경유지 ${index + 1}`);
-  });
+  const pairs = [
+    ...tmapPointPairs('start', route.start, '출발지'),
+    ...tmapPointPairs('goal', route.goal, '도착지'),
+    ...route.waypoints.flatMap((waypoint, index) =>
+      tmapPointPairs(`via${index + 1}`, waypoint, '경유지'),
+    ),
+  ];
   return `tmap://route?${encodeQueryPairs(pairs)}`;
+}
+
+export function buildTmapAndroidRouteAppUrl(route: ActiveRoute): string {
+  const pairs = [
+    ...tmapPointPairs('start', route.start, '출발지'),
+    ...tmapPointPairs('goal', route.goal, '도착지'),
+  ];
+  if (route.waypoints.length) {
+    const viaList = route.waypoints.map((waypoint) => ({
+      pkey: '',
+      poiId: '',
+      navSeq: '',
+      poiName: waypoint.label || '경유지',
+      navX: waypoint.lng.toFixed(6),
+      navY: waypoint.lat.toFixed(6),
+      centerX: '',
+      centerY: '',
+      address: '',
+      rpFlag: 0,
+    }));
+    pairs.push(['vialist', JSON.stringify(viaList)]);
+  }
+  return `intent://route?${encodeQueryPairs(pairs)}#Intent;scheme=tmap;package=com.skt.tmap.ku;end`;
 }
 
 export function buildShareableRouteUrl(route: ActiveRoute, baseHref?: string): string {
