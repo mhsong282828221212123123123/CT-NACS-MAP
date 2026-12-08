@@ -270,6 +270,101 @@ function insertWaypointInOrder(
   return withOrder.map((item) => item.wp);
 }
 
+async function fetchStationDetour(
+  activeRoute: ActiveRoute,
+  station: NacsStationWithDistance,
+  curIndex: RouteIndex | null,
+  detourKm: number,
+): Promise<RouteRecommendation> {
+  const candidateWp: RoutePoint = {
+    lat: station.lat,
+    lng: station.lng,
+    label: station.statNm,
+    statId: station.statId,
+  };
+  const candidateWaypoints = insertWaypointInOrder(
+    activeRoute.waypoints,
+    candidateWp,
+    station.routeProgressKm,
+    curIndex,
+  );
+
+  const params = new URLSearchParams({
+    start: `${activeRoute.start.lng.toFixed(6)},${activeRoute.start.lat.toFixed(6)}`,
+    goal: `${activeRoute.goal.lng.toFixed(6)},${activeRoute.goal.lat.toFixed(6)}`,
+    option: activeRoute.option,
+    waypoints: candidateWaypoints
+      .map((wp) => `${wp.lng.toFixed(6)},${wp.lat.toFixed(6)}`)
+      .join('|'),
+  });
+
+  const unverified = {
+    station,
+    estimatedDetourKm: detourKm,
+    extraDistanceM: null,
+    extraDurationMs: null,
+    previewRoute: null,
+  };
+  try {
+    const res = await fetch(`${STATUS_API_BASE}/route?${params.toString()}`, {
+      signal: AbortSignal.timeout(10000),
+    });
+    const payload = (await res.json()) as {
+      ok?: boolean;
+      option?: RouteOption;
+      summary?: RouteSummary;
+      path?: [number, number][];
+      sections?: RouteSection[];
+      controlledRanges?: [number, number][];
+    };
+    if (!res.ok || !payload.ok || !payload.summary ||
+        !Number.isFinite(payload.summary.distance) || payload.summary.distance <= 0 ||
+        !Number.isFinite(payload.summary.duration) || payload.summary.duration <= 0 ||
+        !Array.isArray(payload.path) || payload.path.length < 2) return unverified;
+    return {
+      station,
+      estimatedDetourKm: detourKm,
+      extraDistanceM: Math.max(0, payload.summary.distance - activeRoute.summary.distance),
+      extraDurationMs: Math.max(0, payload.summary.duration - activeRoute.summary.duration),
+      previewRoute: {
+        option: payload.option ?? activeRoute.option,
+        start: activeRoute.start,
+        goal: activeRoute.goal,
+        waypoints: candidateWaypoints,
+        summary: payload.summary,
+        path: payload.path,
+        sections: Array.isArray(payload.sections) ? payload.sections : [],
+        controlledRanges: Array.isArray(payload.controlledRanges)
+          ? payload.controlledRanges
+          : [],
+      },
+    };
+  } catch {
+    return unverified;
+  }
+}
+
+function requiresRoadAccessCheck(
+  station: NacsStation,
+  measured: ReturnType<typeof measureStationOnRoute>,
+): boolean {
+  return Boolean(measured && measured.offsetKm <= ON_ROUTE_MAX_KM &&
+    !measured.roadName && !measured.onControlledRoad && !isHighwayRestAreaStation(station));
+}
+
+function isSignificantDetour(rec: RouteRecommendation): boolean {
+  return (rec.extraDistanceM ?? 0) > 1000 || (rec.extraDurationMs ?? 0) > 5 * 60_000;
+}
+
+function isDetourReachable({ station, previewRoute }: RouteRecommendation, reachableKm: number | null): boolean {
+  if (reachableKm === null) return true;
+  if (!previewRoute) return false;
+  const index = buildRouteIndex(previewRoute.path, undefined, undefined, 0);
+  if (!index) return false;
+  const progress = routeProgressKmAt(station, index, previewRoute.summary.distance / 1000);
+  return progress !== null && progress <= reachableKm;
+}
+
 const VEHICLE_STATE_STORAGE_KEY = 'ct_nacs_vehicle_state_v1';
 const TESLA_SESSION_STORAGE_KEY = 'ct_nacs_tesla_session_v1';
 const DEFAULT_FILTERS: FilterState = {
@@ -885,7 +980,59 @@ function App() {
     [activeRoute],
   );
 
-  const { stationsWithDistance, onRouteCount, detourCandidates } = useMemo(() => {
+  const routeMeasurements = useMemo(() => {
+    const matches = new Map<string, ReturnType<typeof measureStationOnRoute>>();
+    if (!routeIndex) return matches;
+    const maxCheckKm = Math.max(40, routeIndex.totalKm * 0.45);
+    for (const station of dataset?.stations ?? []) {
+      matches.set(station.statId, measureStationOnRoute(station, routeIndex, maxCheckKm));
+    }
+    return matches;
+  }, [routeIndex, dataset?.stations]);
+
+  const routeAccessCache = useRef(new WeakMap<ActiveRoute, Map<string, Promise<RouteRecommendation>>>());
+  const [routeAccess, setRouteAccess] = useState<{
+    route: ActiveRoute;
+    results: Map<string, RouteRecommendation>;
+  } | null>(null);
+  const routeAccessResults = routeAccess?.route === activeRoute ? routeAccess?.results : undefined;
+
+  useEffect(() => {
+    if (!activeRoute || !routeIndex || !STATUS_API_BASE ||
+        activeRoute.waypoints.length >= MAX_ROUTE_WAYPOINTS) return;
+    const candidates = (dataset?.stations ?? []).filter((station) =>
+      !activeRoute.waypoints.some((wp) => wp.statId === station.statId) &&
+      requiresRoadAccessCheck(station, routeMeasurements.get(station.statId) ?? null),
+    );
+    if (!candidates.length) return;
+
+    let cache = routeAccessCache.current.get(activeRoute);
+    if (!cache) {
+      cache = new Map();
+      routeAccessCache.current.set(activeRoute, cache);
+    }
+    const pending = cache;
+    let cancelled = false;
+    async function checkBatches(route: ActiveRoute, index: RouteIndex) {
+      const results = new Map<string, RouteRecommendation>();
+      for (let start = 0; start < candidates.length && !cancelled; start += 3) {
+        await Promise.all(candidates.slice(start, start + 3).map(async (station) => {
+          const progressKm = routeMeasurements.get(station.statId)?.progressKm ?? null;
+          let request = pending.get(station.statId);
+          if (!request) {
+            request = fetchStationDetour(route, { ...station, distanceKm: null, routeProgressKm: progressKm }, index, 0);
+            pending.set(station.statId, request);
+          }
+          results.set(station.statId, await request);
+        }));
+      }
+      if (!cancelled) setRouteAccess({ route, results });
+    }
+    void checkBatches(activeRoute, routeIndex);
+    return () => { cancelled = true; };
+  }, [activeRoute, routeIndex, dataset?.stations, routeMeasurements]);
+
+  const { stationsWithDistance, onRouteCount, detourCandidates, verifiedDetours } = useMemo(() => {
     const stations = dataset?.stations ?? [];
     const normalizedQuery = activeRoute ? '' : filters.query.trim().toLowerCase();
 
@@ -913,9 +1060,9 @@ function App() {
         .map((wp) => wp.statId)
         .filter((id): id is string => Boolean(id)),
     );
-    const maxCheckKm = Math.max(40, (routeIndex?.totalKm ?? 50) * 0.45);
     let routeMatches = 0;
     const rawDetourCandidates: Array<{ station: NacsStationWithDistance; detourKm: number }> = [];
+    const verifiedDetours: RouteRecommendation[] = [];
     const fallbackPool: NacsStationWithDistance[] = [];
 
     const mapped: NacsStationWithDistance[] = filtered.map((st) => {
@@ -928,7 +1075,7 @@ function App() {
       }
 
       const isRouteWaypoint = waypointStatIds.has(st.statId);
-      const measured = measureStationOnRoute({ lat: st.lat, lng: st.lng }, routeIndex, maxCheckKm);
+      const measured = routeMeasurements.get(st.statId);
       const restTarget = { statId: st.statId, statNm: st.statNm, addr: st.addr };
       const isOppositeRest = measured
         ? isOppositeDirectionRestArea(restTarget, measured.side, {
@@ -939,12 +1086,15 @@ function App() {
       const blockedByControlledRoad = Boolean(
         measured && measured.onControlledRoad && !isHighwayRestAreaStation(restTarget),
       );
+      const needsAccessCheck = !isRouteWaypoint && requiresRoadAccessCheck(st, measured ?? null);
+      const access = needsAccessCheck ? routeAccessResults?.get(st.statId) : undefined;
       const isOnRoute = Boolean(
         isRouteWaypoint ||
           (measured &&
             measured.offsetKm <= ON_ROUTE_MAX_KM &&
             !isOppositeRest &&
-            !blockedByControlledRoad),
+            !blockedByControlledRoad &&
+            (!needsAccessCheck || (access?.previewRoute && !isSignificantDetour(access)))),
       );
 
       if (isOnRoute) {
@@ -960,7 +1110,10 @@ function App() {
         isRouteWaypoint,
       };
 
-      if (!isOnRoute && !isRouteWaypoint && !isOppositeRest) {
+      if (access?.previewRoute && !isOnRoute && !isOppositeRest) {
+        verifiedDetours.push({ ...access, station: enriched });
+      }
+      if (!needsAccessCheck && !isOnRoute && !isRouteWaypoint && !isOppositeRest) {
         if (measured) {
           rawDetourCandidates.push({
             station: enriched,
@@ -1024,8 +1177,9 @@ function App() {
       stationsWithDistance: visibleList,
       onRouteCount: routeMatches,
       detourCandidates: topCandidates,
+      verifiedDetours,
     };
-  }, [dataset, filters, userLocation, activeRoute, routeIndex, showAllStationsWithRoute]);
+  }, [dataset, filters, userLocation, activeRoute, routeIndex, showAllStationsWithRoute, routeMeasurements, routeAccessResults]);
 
   const mapStations = useMemo(() => {
     if (!selectedId || !dataset) return stationsWithDistance;
@@ -1049,8 +1203,6 @@ function App() {
     () => (activeRoute ? stationsWithDistance.filter((st) => Boolean(st.isOnRoute)) : []),
     [activeRoute, stationsWithDistance],
   );
-
-  const showDetourList = onRouteCount === 0 || showRecsManually;
 
   const rangeStations = useMemo(() => {
     if (!activeRoute || !routeIndex || !vehicleState.enabled) return onRouteStations;
@@ -1660,113 +1812,28 @@ function App() {
     );
 
     Promise.allSettled(
-      topCandidates.map(async ({ station, detourKm }): Promise<RouteRecommendation> => {
-        const candidateWp: RoutePoint = {
-          lat: station.lat,
-          lng: station.lng,
-          label: station.statNm,
-          statId: station.statId,
-        };
-        const candidateWaypoints = insertWaypointInOrder(
-          activeRoute.waypoints,
-          candidateWp,
-          station.routeProgressKm,
-          curIndex,
-        );
-
-        const params = new URLSearchParams({
-          start: `${activeRoute.start.lng.toFixed(6)},${activeRoute.start.lat.toFixed(6)}`,
-          goal: `${activeRoute.goal.lng.toFixed(6)},${activeRoute.goal.lat.toFixed(6)}`,
-          option: activeRoute.option,
-          waypoints: candidateWaypoints
-            .map((wp) => `${wp.lng.toFixed(6)},${wp.lat.toFixed(6)}`)
-            .join('|'),
-        });
-
-        try {
-          const res = await fetch(`${STATUS_API_BASE}/route?${params.toString()}`, {
-            signal: AbortSignal.timeout(10000),
-          });
-          const payload = (await res.json()) as {
-            ok?: boolean;
-            option?: RouteOption;
-            summary?: RouteSummary;
-            path?: [number, number][];
-            sections?: RouteSection[];
-            controlledRanges?: [number, number][];
-          };
-          if (!res.ok || !payload.ok || !payload.summary || !Array.isArray(payload.path)) {
-            return {
-              station,
-              estimatedDetourKm: detourKm,
-              extraDistanceM: null,
-              extraDurationMs: null,
-              previewRoute: null,
-            };
-          }
-          return {
-            station,
-            estimatedDetourKm: detourKm,
-            extraDistanceM: Math.max(0, payload.summary.distance - activeRoute.summary.distance),
-            extraDurationMs: Math.max(0, payload.summary.duration - activeRoute.summary.duration),
-            previewRoute: {
-              option: payload.option ?? activeRoute.option,
-              start: activeRoute.start,
-              goal: activeRoute.goal,
-              waypoints: candidateWaypoints,
-              summary: payload.summary,
-              path: payload.path,
-              sections: Array.isArray(payload.sections) ? payload.sections : [],
-              controlledRanges: Array.isArray(payload.controlledRanges)
-                ? payload.controlledRanges
-                : [],
-            },
-          };
-        } catch {
-          return {
-            station,
-            estimatedDetourKm: detourKm,
-            extraDistanceM: null,
-            extraDurationMs: null,
-            previewRoute: null,
-          };
-        }
-      }),
+      topCandidates.map(({ station, detourKm }) => fetchStationDetour(activeRoute, station, curIndex, detourKm)),
     ).then((settled) => {
       if (recReqSeqRef.current !== seq) return;
       const items = settled
         .filter((r): r is PromiseFulfilledResult<RouteRecommendation> => r.status === 'fulfilled')
         .map((r) => r.value)
-        .filter(({ station, previewRoute }) => {
-          if (detourReachableKm === null) return true;
-          if (!previewRoute) return false;
-          const index = buildRouteIndex(previewRoute.path, undefined, undefined, 0);
-          if (!index) return false;
-          const progress = routeProgressKmAt(station, index, previewRoute.summary.distance / 1000);
-          return progress !== null && progress <= detourReachableKm;
-        });
-
-      items.sort((a, b) => {
-        const aVerified = a.extraDurationMs != null && a.extraDistanceM != null ? 1 : 0;
-        const bVerified = b.extraDurationMs != null && b.extraDistanceM != null ? 1 : 0;
-        if (aVerified !== bVerified) return bVerified - aVerified;
-        if (a.extraDurationMs != null && b.extraDurationMs != null) {
-          if (a.extraDurationMs !== b.extraDurationMs) {
-            return a.extraDurationMs - b.extraDurationMs;
-          }
-        }
-        if (a.extraDistanceM != null && b.extraDistanceM != null) {
-          if (a.extraDistanceM !== b.extraDistanceM) {
-            return a.extraDistanceM - b.extraDistanceM;
-          }
-        }
-        return a.estimatedDetourKm - b.estimatedDetourKm;
-      });
+        .filter((rec) => isDetourReachable(rec, detourReachableKm));
 
       setRecommendations(items);
       setRecLoading(false);
     });
   }, [routeModeOpen, activeRoute, routeWaypoints.length, onRouteCount, showRecsManually, detourCandidates, detourReachableKm]);
+
+  const visibleDetours = useMemo(() => [
+    ...verifiedDetours.filter((rec) => isDetourReachable(rec, detourReachableKm)),
+    ...(onRouteCount === 0 || showRecsManually ? recommendations : []),
+  ].sort((a, b) =>
+    (a.extraDurationMs ?? Infinity) - (b.extraDurationMs ?? Infinity) ||
+    (a.extraDistanceM ?? Infinity) - (b.extraDistanceM ?? Infinity) ||
+    a.estimatedDetourKm - b.estimatedDetourKm,
+  ).slice(0, 3), [verifiedDetours, detourReachableKm, onRouteCount, showRecsManually, recommendations]);
+  const showDetourList = onRouteCount === 0 || showRecsManually || visibleDetours.length > 0;
 
   const handleSetStationAsGoal = useCallback(
     (station: NacsStationWithDistance) => {
@@ -2151,7 +2218,7 @@ function App() {
             routeStart={routeModeOpen ? routeStart : null}
             routeGoal={routeModeOpen ? routeGoal : null}
             routeWaypoints={routeModeOpen ? routeWaypoints : []}
-            recommendedStations={routeModeOpen ? recommendations : []}
+            recommendedStations={routeModeOpen ? visibleDetours : []}
             recommendedOnRouteStationId={recommendedOnRouteStationId}
             contextPin={mapContextPrompt ? mapContextPrompt.coords : null}
             pickTarget={routeModeOpen ? pickTarget : null}
@@ -2171,9 +2238,10 @@ function App() {
               routeLoading={routeLoading}
               routeError={routeError}
               onRouteCount={onRouteCount}
-              recommendations={recommendations}
+              recommendations={visibleDetours}
               recLoading={recLoading}
               showRecsManually={showRecsManually}
+              showDetourList={showDetourList}
               rangeAdvice={rangeAdvice}
               vehicleBatteryLevel={vehicleState.batteryLevel}
               canRefreshVehicle={Boolean(STATUS_API_BASE && teslaSessionId && vehicleState.vin)}
@@ -2291,7 +2359,7 @@ function App() {
                 <div className="mobile-onroute-header">
                   <div className="mobile-onroute-title">
                     <strong>경로상 {onRouteStations.length}곳</strong>
-                    {showDetourList && <span className="mobile-detour-count">경로 외 {recommendations.length}곳</span>}
+                    {showDetourList && <span className="mobile-detour-count">경로 외 {visibleDetours.length}곳</span>}
                     <span className="mobile-onroute-wp-count">
                       경유 {routeWaypoints.length}/{MAX_ROUTE_WAYPOINTS}
                     </span>
@@ -2319,7 +2387,7 @@ function App() {
                     {showDetourList && (
                       <RouteDetourList
                         onRouteCount={onRouteCount}
-                        recommendations={recommendations}
+                        recommendations={visibleDetours}
                         recLoading={recLoading}
                         onAcceptRecommendation={handleAcceptRecommendation}
                       />

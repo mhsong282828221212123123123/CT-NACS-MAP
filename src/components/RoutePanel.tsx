@@ -49,6 +49,7 @@ interface RoutePanelProps {
   recommendations: RouteRecommendation[];
   recLoading: boolean;
   showRecsManually: boolean;
+  showDetourList: boolean;
   rangeAdvice?: OnRouteRangeAdvice | null;
   vehicleBatteryLevel?: number;
   canRefreshVehicle?: boolean;
@@ -398,6 +399,7 @@ export function RoutePanel({
   recommendations,
   recLoading,
   showRecsManually,
+  showDetourList,
   rangeAdvice = null,
   vehicleBatteryLevel = 0,
   canRefreshVehicle = false,
@@ -495,7 +497,7 @@ export function RoutePanel({
   const durationText = activeRoute ? formatDurationMs(activeRoute.summary.duration) : '';
   const evToll = activeRoute ? calculateEvTollFare(activeRoute.summary.tollFare) : null;
   const tollText = evToll ? formatWon(evToll.discountedFare) : '';
-  const showRecSection = Boolean(activeRoute && (onRouteCount === 0 || showRecsManually));
+  const showRecSection = Boolean(activeRoute && showDetourList);
 
   return (
     <section className={`route-panel ${collapsed ? 'is-collapsed' : ''}`} aria-label="경로상 충전소 탐색">
