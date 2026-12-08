@@ -6,6 +6,8 @@ import {
   Crosshair,
   Loader2,
   MapPin,
+  MessageCircle,
+  MessageSquare,
   Navigation,
   RefreshCw,
   RotateCcw,
@@ -37,8 +39,10 @@ import {
   formatWon,
 } from '../utils/route';
 import {
+  buildSmsShareUrl,
   createShortRouteShareUrl,
   isIosShareDevice,
+  loadKakaoShare,
 } from '../utils/routeShare';
 import { RouteDetourList } from './RouteDetourList';
 
@@ -432,6 +436,7 @@ export function RoutePanel({
   const [collapsed, setCollapsed] = useState(false);
   const [shareFeedback, setShareFeedback] = useState<string | null>(null);
   const [shortShare, setShortShare] = useState<{ key: string; url: string } | null>(null);
+  const [kakaoShare, setKakaoShare] = useState<Awaited<ReturnType<typeof loadKakaoShare>>>();
   const lastCollapsedRouteRef = useRef<ActiveRoute | null>(null);
   const shareTimerRef = useRef<number | null>(null);
   const mobile = isMobileDevice();
@@ -489,13 +494,20 @@ export function RoutePanel({
 
   const mapShareUrl = effectiveRoute ? buildShareableRouteUrl(effectiveRoute) : '';
   useEffect(() => {
-    if (!effectiveRoute || !mapShareUrl || !apiBase) return;
+    if (!effectiveRoute || !mapShareUrl) return;
     const controller = new AbortController();
-    void createShortRouteShareUrl(apiBase, effectiveRoute, controller.signal).then((result) => {
-      if (!controller.signal.aborted && result) {
-        setShortShare({ key: mapShareUrl, url: result.url });
-      }
-    });
+    if (apiBase) {
+      void createShortRouteShareUrl(apiBase, effectiveRoute, controller.signal).then((result) => {
+        if (!controller.signal.aborted && result) {
+          setShortShare({ key: mapShareUrl, url: result.url });
+        }
+      });
+    }
+    loadKakaoShare()
+      ?.then((sdk) => {
+        if (!controller.signal.aborted) setKakaoShare(sdk);
+      })
+      .catch(() => {});
     return () => controller.abort();
   }, [apiBase, effectiveRoute, mapShareUrl]);
 
@@ -525,10 +537,38 @@ export function RoutePanel({
   const tollText = evToll ? formatWon(evToll.discountedFare) : '';
   const showRecSection = Boolean(activeRoute && showDetourList);
 
-  const handleShareRoute = async () => {
+  const handleShareRoute = async (chooseKakao = false) => {
     if (!primaryShareUrl) return;
+    if (chooseKakao && kakaoShare && effectiveRoute) {
+      try {
+        const kakaoText = [
+          shareTitle,
+          shareDescription,
+          distanceText && durationText ? `${distanceText} · 약 ${durationText}` : '',
+        ]
+          .filter(Boolean)
+          .join('\n')
+          .slice(0, 200);
+        kakaoShare.Share.sendDefault({
+          objectType: 'text',
+          text: kakaoText,
+          link: { mobileWebUrl: primaryShareUrl, webUrl: primaryShareUrl },
+          buttons: [
+            {
+              title: '지도에서 경로 보기',
+              link: { mobileWebUrl: primaryShareUrl, webUrl: primaryShareUrl },
+            },
+          ],
+        });
+        return;
+      } catch {
+        // The system share menu remains available if Kakao sharing fails.
+      }
+    }
+
     if (typeof navigator.share === 'function') {
       try {
+        if (chooseKakao) showTimedFeedback('공유 메뉴에서 카카오톡을 선택하세요');
         await navigator.share({ title: shareTitle, text: shareDescription, url: primaryShareUrl });
         return;
       } catch (err) {
@@ -538,7 +578,7 @@ export function RoutePanel({
 
     try {
       await navigator.clipboard.writeText(primaryShareUrl);
-      showTimedFeedback('경로 링크가 복사되었습니다');
+      showTimedFeedback(chooseKakao ? '링크를 복사했습니다. 카카오톡에 붙여넣으세요' : '경로 링크가 복사되었습니다');
     } catch {
       showTimedFeedback('경로 링크를 복사하지 못했습니다');
     }
@@ -866,6 +906,18 @@ export function RoutePanel({
             <p className="route-share-feedback">아이폰 티맵으로는 경유지 2곳까지 보낼 수 있습니다.</p>
           )}
           <div className="route-share-row">
+            <button
+              type="button"
+              className="route-nav-btn kakao"
+              onClick={() => void handleShareRoute(true)}
+            >
+              <MessageCircle size={13} /> 카카오톡
+            </button>
+            {mobile && (
+              <a className="route-nav-btn share" href={buildSmsShareUrl(shareTitle, primaryShareUrl, ios)}>
+                <MessageSquare size={13} /> 문자 메시지
+              </a>
+            )}
             <button
               type="button"
               className="route-nav-btn share"

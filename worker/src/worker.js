@@ -1000,13 +1000,30 @@ a{display:inline-block;padding:10px 18px;border-radius:8px;background:#3b82f6;co
 </html>`, { status, headers });
 }
 
-function routeShareHtmlResponse(mapHref, start, goal, stopCount, canonicalShareHref, isHead) {
+const PREVIEW_BOT_UA_RE =
+  /kakaotalk-scrap|facebookexternalhit|twitterbot|slackbot|discordbot|telegrambot|whatsapp|linkedinbot|applebot|yeti|googlebot|bingbot|daum|preview|crawler|spider/i;
+
+function routeShareHtmlResponse(request, mapHref, start, goal, stopCount, canonicalShareHref, isHead) {
+  const userAgent = request.headers.get('User-Agent') ?? '';
+  if (!isHead && !PREVIEW_BOT_UA_RE.test(userAgent)) {
+    return new Response(null, {
+      status: 302,
+      headers: {
+        Location: mapHref,
+        'Cache-Control': 'no-store',
+        'Referrer-Policy': 'no-referrer',
+        Vary: 'User-Agent',
+      },
+    });
+  }
+
   const headers = {
     'Content-Type': 'text/html; charset=utf-8',
     'Content-Disposition': 'inline',
     'Cache-Control': 'public, max-age=300',
     'Referrer-Policy': 'no-referrer',
     'X-Content-Type-Options': 'nosniff',
+    Vary: 'User-Agent',
   };
   if (isHead) {
     return new Response(null, { status: 200, headers });
@@ -1161,6 +1178,7 @@ async function handleShortRouteRedirect(request, env, url, id) {
 
   const mapUrl = buildRouteMapUrlFromData(normalized);
   return routeShareHtmlResponse(
+    request,
     mapUrl,
     normalized.rsn,
     normalized.rgn,
@@ -1200,7 +1218,7 @@ function routeSharePreview(request, url) {
 
   const share = new URL('/share/route', url);
   share.search = new URL(mapUrl).search;
-  return routeShareHtmlResponse(mapUrl, start, goal, stops.length, share.href, isHead);
+  return routeShareHtmlResponse(request, mapUrl, start, goal, stops.length, share.href, isHead);
 }
 
 export default {
