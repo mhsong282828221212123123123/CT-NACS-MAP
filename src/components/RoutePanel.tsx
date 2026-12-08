@@ -6,6 +6,8 @@ import {
   Crosshair,
   Loader2,
   MapPin,
+  MessageCircle,
+  MessageSquare,
   Navigation,
   RefreshCw,
   RotateCcw,
@@ -29,11 +31,13 @@ import {
   buildKakaoRouteAppUrl,
   buildNaverRouteAppUrl,
   buildShareableRouteUrl,
+  buildTmapIosRouteAppUrl,
   calculateEvTollFare,
   formatDurationMs,
   formatRouteDistanceM,
   formatWon,
 } from '../utils/route';
+import { buildSmsShareUrl, isIosShareDevice, loadKakaoShare } from '../utils/routeShare';
 import { RouteDetourList } from './RouteDetourList';
 
 interface RoutePanelProps {
@@ -425,6 +429,8 @@ export function RoutePanel({
 }: RoutePanelProps) {
   const [collapsed, setCollapsed] = useState(false);
   const [shareFeedback, setShareFeedback] = useState<string | null>(null);
+  const [previewApi, setPreviewApi] = useState<string | null>(null);
+  const [kakaoShare, setKakaoShare] = useState<Awaited<ReturnType<typeof loadKakaoShare>>>();
   const lastCollapsedRouteRef = useRef<ActiveRoute | null>(null);
   const shareTimerRef = useRef<number | null>(null);
   const mobile = isMobileDevice();
@@ -466,19 +472,63 @@ export function RoutePanel({
     [activeRoute, waypoints],
   );
 
-  const handleShareRoute = async () => {
-    if (!effectiveRoute) return;
-    const shareUrl = buildShareableRouteUrl(effectiveRoute);
-    const wpText =
-      effectiveRoute.waypoints.length > 0
-        ? ` (경유: ${effectiveRoute.waypoints.map((w) => w.label).join(' → ')})`
-        : '';
-    const title = `CT NACS 경로: ${effectiveRoute.start.label} → ${effectiveRoute.goal.label}`;
-    const text = `${title}${wpText}`;
+  const hasRoute = effectiveRoute !== null;
+  useEffect(() => {
+    if (!hasRoute) return;
+    const controller = new AbortController();
+    fetch(`${apiBase}/health`, { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const health = await response.json();
+        if (!controller.signal.aborted && health.routeSharePreview === true) setPreviewApi(apiBase);
+      })
+      .catch(() => {});
+    loadKakaoShare()
+      ?.then((sdk) => {
+        if (!controller.signal.aborted) setKakaoShare(sdk);
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [apiBase, hasRoute]);
 
-    if (mobile && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+  const ios = mobile && isIosShareDevice();
+  const tmapUrl = ios && effectiveRoute ? buildTmapIosRouteAppUrl(effectiveRoute) : null;
+  const shareUrl = effectiveRoute
+    ? buildShareableRouteUrl(effectiveRoute, previewApi === apiBase ? `${apiBase}/share/route` : undefined)
+    : '';
+  const shareTitle = effectiveRoute ? `CT NACS 충전지도 · ${effectiveRoute.goal.label || '도착지'}` : '';
+  const shareDescription = effectiveRoute
+    ? [
+        effectiveRoute.start.label || '출발지',
+        ...effectiveRoute.waypoints.map((point) => point.label || '경유지'),
+        effectiveRoute.goal.label || '도착지',
+      ].join(' → ')
+    : '';
+
+  const handleShareRoute = async (chooseKakao = false) => {
+    if (!shareUrl) return;
+    if (chooseKakao && kakaoShare && effectiveRoute) {
       try {
-        await navigator.share({ title, text, url: shareUrl });
+        const mapUrl = buildShareableRouteUrl(effectiveRoute);
+        kakaoShare.Share.sendDefault({
+          objectType: 'feed',
+          content: {
+            title: shareTitle,
+            description: shareDescription,
+            imageUrl: new URL(`${import.meta.env.BASE_URL}icon-512.png`, window.location.origin).href,
+            link: { mobileWebUrl: mapUrl, webUrl: mapUrl },
+          },
+        });
+        return;
+      } catch {
+        // The system share menu remains available if Kakao sharing fails.
+      }
+    }
+
+    if (typeof navigator.share === 'function') {
+      try {
+        if (chooseKakao) showTimedFeedback('공유 메뉴에서 카카오톡을 선택하세요');
+        await navigator.share({ title: shareTitle, text: shareDescription, url: shareUrl });
         return;
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return;
@@ -486,10 +536,10 @@ export function RoutePanel({
     }
 
     try {
-      await navigator.clipboard?.writeText(shareUrl);
-      showTimedFeedback('경로 링크가 복사되었습니다');
+      await navigator.clipboard.writeText(shareUrl);
+      showTimedFeedback(chooseKakao ? '링크를 복사했습니다. 카카오톡에 붙여넣으세요' : '경로 링크가 복사되었습니다');
     } catch {
-      showTimedFeedback('주소창 복사에 실패했습니다');
+      showTimedFeedback('경로 링크를 복사하지 못했습니다');
     }
   };
 
@@ -795,28 +845,51 @@ export function RoutePanel({
               ))}
             </div>
           )}
+        </div>
+      )}
 
-          {mobile && effectiveRoute && (
-            <>
-              <div className="route-share-row">
-                <a className="route-nav-btn naver" href={buildNaverRouteAppUrl(effectiveRoute)}>
-                  <Navigation size={13} /> 네이버지도
+      {effectiveRoute && (
+        <div className="route-share-actions">
+          {mobile && (
+            <div className="route-share-row">
+              <a className="route-nav-btn naver" href={buildNaverRouteAppUrl(effectiveRoute)}>
+                <Navigation size={13} /> 네이버지도
+              </a>
+              <a className="route-nav-btn kakao" href={buildKakaoRouteAppUrl(effectiveRoute)}>
+                <Navigation size={13} /> 카카오맵
+              </a>
+              {tmapUrl && (
+                <a className="route-nav-btn tmap" href={tmapUrl}>
+                  <Navigation size={13} /> 티맵
                 </a>
-                <a className="route-nav-btn kakao" href={buildKakaoRouteAppUrl(effectiveRoute)}>
-                  <Navigation size={13} /> 카카오맵
-                </a>
-                <button
-                  type="button"
-                  className="route-nav-btn share"
-                  onClick={() => void handleShareRoute()}
-                >
-                  <Share2 size={13} /> 경로 공유
-                </button>
-              </div>
-
-              {shareFeedback && <div className="route-share-feedback">{shareFeedback}</div>}
-            </>
+              )}
+            </div>
           )}
+          {ios && !tmapUrl && (
+            <p className="route-share-feedback">아이폰 티맵으로는 경유지 2곳까지 보낼 수 있습니다.</p>
+          )}
+          <div className="route-share-row">
+            <button
+              type="button"
+              className="route-nav-btn kakao"
+              onClick={() => void handleShareRoute(true)}
+            >
+              <MessageCircle size={13} /> 카카오톡
+            </button>
+            {mobile && (
+              <a className="route-nav-btn share" href={buildSmsShareUrl(shareTitle, shareUrl, ios)}>
+                <MessageSquare size={13} /> 문자 메시지
+              </a>
+            )}
+            <button
+              type="button"
+              className="route-nav-btn share"
+              onClick={() => void handleShareRoute()}
+            >
+              <Share2 size={13} /> 경로 공유
+            </button>
+          </div>
+          {shareFeedback && <div className="route-share-feedback" role="status">{shareFeedback}</div>}
         </div>
       )}
 

@@ -535,6 +535,27 @@ export function buildKakaoRouteAppUrl(route: ActiveRoute): string {
   return `kakaomap://route?${parts.join('&')}`;
 }
 
+export const TMAP_IOS_WAYPOINT_LIMIT = 2;
+
+export function buildTmapIosRouteAppUrl(route: ActiveRoute): string | null {
+  if (route.waypoints.length > TMAP_IOS_WAYPOINT_LIMIT) return null;
+
+  const pairs: Array<[string, string]> = [];
+  const addPoint = (prefix: string, point: RoutePoint, fallback: string) => {
+    pairs.push(
+      [`${prefix}name`, point.label || fallback],
+      [`${prefix}x`, point.lng.toFixed(6)],
+      [`${prefix}y`, point.lat.toFixed(6)],
+    );
+  };
+  addPoint('start', route.start, '출발지');
+  addPoint('goal', route.goal, '도착지');
+  route.waypoints.forEach((waypoint, index) => {
+    addPoint(`via${index + 1}`, waypoint, `경유지 ${index + 1}`);
+  });
+  return `tmap://route?${encodeQueryPairs(pairs)}`;
+}
+
 export function buildShareableRouteUrl(route: ActiveRoute, baseHref?: string): string {
   const fallbackOrigin =
     typeof window !== 'undefined'

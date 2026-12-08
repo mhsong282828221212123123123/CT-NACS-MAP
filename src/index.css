@@ -2382,8 +2382,15 @@ body,
   pointer-events: none;
 }
 
+.route-share-actions {
+  display: grid;
+  gap: 6px;
+  padding: 0 12px 12px;
+}
+
 .route-share-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }
@@ -2412,6 +2419,11 @@ body,
 .route-nav-btn.kakao {
   background: #fee500;
   color: #191919;
+}
+
+.route-nav-btn.tmap {
+  background: #1e40af;
+  color: #ffffff;
 }
 
 .route-nav-btn.share {

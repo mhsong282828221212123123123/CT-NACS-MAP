@@ -887,6 +887,72 @@ async function teslaApiFetch(session, env, sessionId, apiPath, init = {}, reques
   return result;
 }
 
+const ROUTE_MAP_URL = 'https://mhsong282828221212123123123.github.io/CT-NACS-MAP/';
+
+function escapeHtml(value) {
+  const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+  return value.replace(/[&<>"']/g, (character) => entities[character]);
+}
+
+function routeSharePreview(url) {
+  const params = url.searchParams;
+  const validPoint = (value) => {
+    const [lat, lng, ...extra] = (value ?? '').split(',');
+    return extra.length === 0 && lat?.trim() && lng?.trim() && isValidKoreaCoord(Number(lat), Number(lng));
+  };
+  if (params.get('route') !== '1' || !validPoint(params.get('rs')) || !validPoint(params.get('rg'))) {
+    return new Response('경로가 올바르지 않습니다.', {
+      status: 400,
+      headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+    });
+  }
+
+  const map = new URL(ROUTE_MAP_URL);
+  for (const key of ['route', 'rs', 'rsn', 'rg', 'rgn', 'ro']) {
+    const value = params.get(key);
+    if (value !== null) map.searchParams.set(key, value);
+  }
+  const stops = params.getAll('rw').slice(0, 3);
+  for (const stop of stops) map.searchParams.append('rw', stop);
+
+  const start = normalizeText(params.get('rsn')).slice(0, 100) || '출발지';
+  const goal = normalizeText(params.get('rgn')).slice(0, 100) || '도착지';
+  const title = escapeHtml(`CT NACS 충전지도 · ${goal}`);
+  const description = escapeHtml(`${start} → ${goal}${stops.length ? ` · 경유 ${stops.length}곳` : ''}`);
+  const image = new URL('icon-512.png', map).href;
+  const share = new URL('/share/route', url);
+  share.search = map.search;
+
+  return new Response(`<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>${title}</title>
+<meta name="description" content="${description}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="CT NACS 충전지도">
+<meta property="og:title" content="${title}">
+<meta property="og:description" content="${description}">
+<meta property="og:image" content="${image}">
+<meta property="og:url" content="${escapeHtml(share.href)}">
+<meta name="twitter:card" content="summary">
+</head>
+<body>
+<main><h1>${title}</h1><p>${description}</p><a id="route" href="${escapeHtml(map.href)}">지도에서 경로 열기</a></main>
+<script>location.replace(document.getElementById('route').href);</script>
+</body>
+</html>`, {
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'Referrer-Policy': 'no-referrer',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
+}
+
 export default {
   async fetch(request, env, ctx) {
     if (request.method === 'OPTIONS') {
@@ -902,6 +968,8 @@ export default {
       if (request.method === 'POST' && url.pathname !== '/tesla/disconnect') {
         return jsonResponse({ ok: false, error: 'Method Not Allowed' }, 405, request, env);
       }
+      if (url.pathname === '/share/route') return routeSharePreview(url);
+
       const apiKey = (env.DATA_GO_KR_API_KEY ?? '').trim();
       const ncpHeaders = getNcpHeaders(env);
       const naverSearchHeaders = getNaverSearchHeaders(env);
@@ -914,6 +982,7 @@ export default {
           {
             ok: true,
             configured: Boolean(apiKey),
+            routeSharePreview: true,
             ncpConfigured: Boolean(ncpHeaders),
             naverSearchConfigured: Boolean(naverSearchHeaders),
             updatedAt: snapshot?.updatedAt ?? null,
