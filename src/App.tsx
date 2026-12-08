@@ -1523,8 +1523,8 @@ function App() {
   }, [userLocation]);
 
   const handleMapPick = useCallback(
-    (coords: Coordinates) => {
-      const target = pickTarget;
+    (coords: Coordinates, directGoal = false) => {
+      const target = directGoal ? 'goal' : pickTarget;
       if (!target) return;
       setPickTarget(null);
 
@@ -1534,8 +1534,19 @@ function App() {
         label: '지도 선택 위치',
       };
 
-      const nextStart = target === 'start' ? initialPoint : routeStart;
+      if (directGoal) {
+        setMapContextPrompt(null);
+        setSelectedId(null);
+        setRouteModeOpen(true);
+        setMobileView('map');
+      }
+
+      let nextStart = target === 'start' ? initialPoint : routeStart;
       const nextGoal = target === 'goal' ? initialPoint : routeGoal;
+      if (directGoal && !nextStart && userLocation) {
+        nextStart = { ...userLocation, label: '내 현재 위치' };
+        setRouteStart(nextStart);
+      }
       if (target === 'start') setRouteStart(initialPoint);
       if (target === 'goal') setRouteGoal(initialPoint);
       setRouteWaypoints([]);
@@ -1576,7 +1587,7 @@ function App() {
           });
       }
     },
-    [pickTarget, routeStart, routeGoal, routeOption, requestRoute],
+    [pickTarget, routeStart, routeGoal, userLocation, routeOption, requestRoute],
   );
 
   const handleMapContextSelect = useCallback(
@@ -2223,6 +2234,7 @@ function App() {
             contextPin={mapContextPrompt ? mapContextPrompt.coords : null}
             pickTarget={routeModeOpen ? pickTarget : null}
             onMapPick={handleMapPick}
+            onAndroidMapLongPress={(coords) => handleMapPick(coords, true)}
             onMapContextSelect={handleMapContextSelect}
             onAcceptRecommendation={handleAcceptRecommendation}
           />

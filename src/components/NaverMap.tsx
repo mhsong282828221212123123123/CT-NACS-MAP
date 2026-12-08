@@ -34,6 +34,7 @@ interface NaverMapProps {
   contextPin?: Coordinates | null;
   pickTarget?: MapPickTarget;
   onMapPick?: (coords: Coordinates) => void;
+  onAndroidMapLongPress?: (coords: Coordinates) => void;
   onMapContextSelect?: (payload: { coords: Coordinates; offset?: { x: number; y: number } }) => void;
   onAcceptRecommendation?: (rec: RouteRecommendation) => void;
 }
@@ -318,9 +319,11 @@ export function NaverMap({
   contextPin = null,
   pickTarget = null,
   onMapPick,
+  onAndroidMapLongPress,
   onMapContextSelect,
   onAcceptRecommendation,
 }: NaverMapProps) {
+  const android = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
   const clientId = (import.meta.env.VITE_NAVER_MAP_CLIENT_ID ?? '').trim();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<NaverMapInstance | null>(null);
@@ -339,6 +342,8 @@ export function NaverMap({
   pickTargetRef.current = pickTarget;
   const onMapPickRef = useRef(onMapPick);
   onMapPickRef.current = onMapPick;
+  const onAndroidMapLongPressRef = useRef(onAndroidMapLongPress);
+  onAndroidMapLongPressRef.current = onAndroidMapLongPress;
   const onMapContextSelectRef = useRef(onMapContextSelect);
   onMapContextSelectRef.current = onMapContextSelect;
   const onAcceptRecommendationRef = useRef(onAcceptRecommendation);
@@ -467,8 +472,89 @@ export function NaverMap({
     };
 
     maps.Event.addListener(map, 'rightclick', handleContextEvent);
-    maps.Event.addListener(map, 'longtap', handleContextEvent);
-  }, [sdkStatus, centerTarget]);
+    if (!android || !onAndroidMapLongPressRef.current) {
+      maps.Event.addListener(map, 'longtap', handleContextEvent);
+    }
+  }, [sdkStatus, centerTarget, android]);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    const map = mapRef.current;
+    const maps = window.naver?.maps;
+    if (sdkStatus !== 'ready' || !isVisible || !container || !map || !maps ||
+        !android) return;
+
+    let press: { touch: Touch; assigned: boolean; timer: number } | null = null;
+    const cancelPress = () => {
+      if (press) window.clearTimeout(press.timer);
+      press = null;
+    };
+
+    const assignDestination = () => {
+      const assign = onAndroidMapLongPressRef.current;
+      if (!press || press.assigned || !assign) return;
+      const rect = container.getBoundingClientRect();
+      const { clientX, clientY } = press.touch;
+      const offset = new maps.Point(clientX - rect.left, clientY - rect.top);
+      const coord = map.getProjection?.().fromOffsetToCoord(offset);
+      if (!coord) return;
+
+      press.assigned = true;
+      lastContextActionAtRef.current = Date.now();
+      assign({ lat: coord.lat(), lng: coord.lng() });
+    };
+
+    const startPress = (event: TouchEvent) => {
+      cancelPress();
+      if (event.touches.length !== 1 || !onAndroidMapLongPressRef.current ||
+          (event.target instanceof Element && event.target.closest('a, button, input, [role="button"]'))) {
+        return;
+      }
+      press = {
+        touch: event.touches[0],
+        assigned: false,
+        timer: window.setTimeout(assignDestination, 500),
+      };
+    };
+
+    const movePress = (event: TouchEvent) => {
+      if (!press || press.assigned) return;
+      const touch = event.touches[0];
+      if (event.touches.length !== 1 || touch.identifier !== press.touch.identifier ||
+          Math.hypot(touch.clientX - press.touch.clientX, touch.clientY - press.touch.clientY) > 10) {
+        cancelPress();
+      }
+    };
+
+    const handleTouchContextMenu = (event: MouseEvent) => {
+      if (!press) return;
+      event.preventDefault();
+      assignDestination();
+      if (press.assigned) lastContextActionAtRef.current = Date.now();
+    };
+
+    const endPress = (event: TouchEvent) => {
+      if (press?.assigned) {
+        lastContextActionAtRef.current = Date.now();
+        if (event.cancelable) event.preventDefault();
+      }
+      cancelPress();
+    };
+
+    container.addEventListener('touchstart', startPress, { capture: true, passive: true });
+    container.addEventListener('touchmove', movePress, { capture: true, passive: true });
+    container.addEventListener('touchend', endPress, { capture: true, passive: false });
+    container.addEventListener('touchcancel', cancelPress, true);
+    container.addEventListener('contextmenu', handleTouchContextMenu, true);
+    return () => {
+      cancelPress();
+      container.removeEventListener('touchstart', startPress, true);
+      container.removeEventListener('touchmove', movePress, true);
+      container.removeEventListener('touchend', endPress, true);
+      container.removeEventListener('touchcancel', cancelPress, true);
+      container.removeEventListener('contextmenu', handleTouchContextMenu, true);
+    };
+  }, [sdkStatus, isVisible, android]);
 
   useEffect(() => {
     if (sdkStatus !== 'ready' || !mapRef.current) return;

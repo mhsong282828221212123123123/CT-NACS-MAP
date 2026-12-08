@@ -174,7 +174,7 @@ declare global {
         LatLngBounds: new (sw: unknown, ne: unknown) => {
           extend: (latLng: unknown) => void;
         };
-        Point: new (x: number, y: number) => unknown;
+        Point: new (x: number, y: number) => { x: number; y: number };
         Map: new (
           el: HTMLElement,
           options: {
@@ -243,6 +243,9 @@ export interface NaverMapInstance {
   getZoom?: () => number;
   getCenter: () => { lat: () => number; lng: () => number };
   getPanes?: () => Record<string, HTMLElement | undefined>;
+  getProjection?: () => {
+    fromOffsetToCoord: (point: { x: number; y: number }) => { lat: () => number; lng: () => number };
+  };
   destroy?: () => void;
 }
 
