@@ -31,7 +31,6 @@ import {
   buildKakaoRouteAppUrl,
   buildNaverRouteAppUrl,
   buildShareableRouteUrl,
-  buildShortMapRouteUrl,
   buildTmapAndroidRouteAppUrl,
   buildTmapIosRouteAppUrl,
   calculateEvTollFare,
@@ -43,7 +42,6 @@ import {
   buildSmsShareUrl,
   createShortRouteShareUrl,
   isIosShareDevice,
-  loadKakaoShare,
 } from '../utils/routeShare';
 import { RouteDetourList } from './RouteDetourList';
 
@@ -436,10 +434,7 @@ export function RoutePanel({
 }: RoutePanelProps) {
   const [collapsed, setCollapsed] = useState(false);
   const [shareFeedback, setShareFeedback] = useState<string | null>(null);
-  const [shortShare, setShortShare] = useState<{ key: string; id: string; url: string } | null>(
-    null,
-  );
-  const [kakaoShare, setKakaoShare] = useState<Awaited<ReturnType<typeof loadKakaoShare>>>();
+  const [shortShare, setShortShare] = useState<{ key: string; url: string } | null>(null);
   const lastCollapsedRouteRef = useRef<ActiveRoute | null>(null);
   const shareTimerRef = useRef<number | null>(null);
   const mobile = isMobileDevice();
@@ -497,20 +492,13 @@ export function RoutePanel({
 
   const mapShareUrl = effectiveRoute ? buildShareableRouteUrl(effectiveRoute) : '';
   useEffect(() => {
-    if (!effectiveRoute || !mapShareUrl) return;
+    if (!effectiveRoute || !mapShareUrl || !apiBase) return;
     const controller = new AbortController();
-    if (apiBase) {
-      void createShortRouteShareUrl(apiBase, effectiveRoute, controller.signal).then((result) => {
-        if (!controller.signal.aborted && result) {
-          setShortShare({ key: mapShareUrl, id: result.id, url: result.url });
-        }
-      });
-    }
-    loadKakaoShare()
-      ?.then((sdk) => {
-        if (!controller.signal.aborted) setKakaoShare(sdk);
-      })
-      .catch(() => {});
+    void createShortRouteShareUrl(apiBase, effectiveRoute, controller.signal).then((result) => {
+      if (!controller.signal.aborted && result) {
+        setShortShare({ key: mapShareUrl, url: result.url });
+      }
+    });
     return () => controller.abort();
   }, [apiBase, effectiveRoute, mapShareUrl]);
 
@@ -523,9 +511,7 @@ export function RoutePanel({
       : null;
   const workerShareUrl =
     effectiveRoute && apiBase ? buildShareableRouteUrl(effectiveRoute, `${apiBase}/share/route`) : '';
-  const shortShareInfo = shortShare?.key === mapShareUrl ? shortShare : null;
-  const shortShareUrl = shortShareInfo?.url ?? '';
-  const kakaoShareUrl = shortShareInfo ? buildShortMapRouteUrl(shortShareInfo.id) : mapShareUrl;
+  const shortShareUrl = shortShare?.key === mapShareUrl ? shortShare.url : '';
   const primaryShareUrl = shortShareUrl || workerShareUrl || mapShareUrl;
   const shareTitle = effectiveRoute ? `CT NACS 충전지도 · ${effectiveRoute.goal.label || '도착지'}` : '';
   const shareDescription = effectiveRoute
@@ -544,33 +530,6 @@ export function RoutePanel({
 
   const handleShareRoute = async (chooseKakao = false) => {
     if (!primaryShareUrl) return;
-    if (chooseKakao && kakaoShare && effectiveRoute) {
-      try {
-        const kakaoText = [
-          shareTitle,
-          shareDescription,
-          distanceText && durationText ? `${distanceText} · 약 ${durationText}` : '',
-        ]
-          .filter(Boolean)
-          .join('\n')
-          .slice(0, 200);
-        kakaoShare.Share.sendDefault({
-          objectType: 'text',
-          text: kakaoText,
-          link: { mobileWebUrl: kakaoShareUrl, webUrl: kakaoShareUrl },
-          buttons: [
-            {
-              title: '지도에서 경로 보기',
-              link: { mobileWebUrl: kakaoShareUrl, webUrl: kakaoShareUrl },
-            },
-          ],
-        });
-        return;
-      } catch {
-        // The system share menu remains available if Kakao sharing fails.
-      }
-    }
-
     if (typeof navigator.share === 'function') {
       try {
         if (chooseKakao) showTimedFeedback('공유 메뉴에서 카카오톡을 선택하세요');
