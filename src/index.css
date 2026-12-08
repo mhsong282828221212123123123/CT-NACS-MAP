@@ -4157,3 +4157,36 @@ body,
   background: var(--warning-tint);
   color: var(--warning-accent);
 }
+
+@media (max-width: 820px) {
+  .desktop-route-detours {
+    display: none;
+  }
+
+  .mobile-onroute-title {
+    flex-wrap: wrap;
+  }
+
+  .mobile-onroute-toggle {
+    flex-shrink: 0;
+  }
+
+  .mobile-onroute-list > .route-rec-section {
+    flex-shrink: 0;
+    border-radius: 0;
+  }
+
+  .mobile-detour-count {
+    padding: 2px 7px;
+    border-radius: 9999px;
+    background: #ffedd5;
+    color: #9a3412;
+    font-size: 13px;
+    font-weight: 800;
+  }
+
+  .dark-mode .mobile-detour-count {
+    background: #402b1c;
+    color: #fed7aa;
+  }
+}

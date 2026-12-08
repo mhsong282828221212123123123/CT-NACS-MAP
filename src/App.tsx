@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { NaverMap } from './components/NaverMap';
 import { RoutePanel } from './components/RoutePanel';
+import { RouteDetourList } from './components/RouteDetourList';
 import { StationDetail } from './components/StationDetail';
 import { TeslaEmblem } from './components/TeslaEmblem';
 import { TeslaLinkModal } from './components/TeslaLinkModal';
@@ -1048,6 +1049,8 @@ function App() {
     () => (activeRoute ? stationsWithDistance.filter((st) => Boolean(st.isOnRoute)) : []),
     [activeRoute, stationsWithDistance],
   );
+
+  const showDetourList = onRouteCount === 0 || showRecsManually;
 
   const rangeStations = useMemo(() => {
     if (!activeRoute || !routeIndex || !vehicleState.enabled) return onRouteStations;
@@ -2188,7 +2191,10 @@ function App() {
               onSetPickTarget={setPickTarget}
               onChangeOption={handleChangeRouteOption}
               onToggleShowAllStations={() => setShowAllStationsWithRoute((prev) => !prev)}
-              onToggleShowRecs={() => setShowRecsManually((prev) => !prev)}
+              onToggleShowRecs={() => {
+                if (!showRecsManually) setMobileOnRouteCollapsed(false);
+                setShowRecsManually(!showRecsManually);
+              }}
               onAcceptRecommendation={handleAcceptRecommendation}
               onSearchRoute={() => {
                 if (routeStart && routeGoal) {
@@ -2274,17 +2280,18 @@ function App() {
 
           {routeModeOpen &&
             activeRoute &&
-            onRouteStations.length > 0 &&
+            (onRouteStations.length > 0 || showDetourList) &&
             !selectedStation &&
             !pickTarget &&
             !mapContextPrompt && (
               <section
                 className={`mobile-onroute-sheet ${mobileOnRouteCollapsed ? 'is-collapsed' : ''}`}
-                aria-label="경로상 충전소 목록"
+                aria-label="경로 충전소 목록"
               >
                 <div className="mobile-onroute-header">
                   <div className="mobile-onroute-title">
-                    <strong>경로상 충전소 {onRouteStations.length}곳</strong>
+                    <strong>경로상 {onRouteStations.length}곳</strong>
+                    {showDetourList && <span className="mobile-detour-count">경로 외 {recommendations.length}곳</span>}
                     <span className="mobile-onroute-wp-count">
                       경유 {routeWaypoints.length}/{MAX_ROUTE_WAYPOINTS}
                     </span>
@@ -2292,6 +2299,7 @@ function App() {
                   <button
                     type="button"
                     className="mobile-onroute-toggle"
+                    aria-expanded={!mobileOnRouteCollapsed}
                     onClick={() => setMobileOnRouteCollapsed((prev) => !prev)}
                   >
                     {mobileOnRouteCollapsed ? (
@@ -2308,6 +2316,14 @@ function App() {
 
                 {!mobileOnRouteCollapsed && (
                   <div className="mobile-onroute-list">
+                    {showDetourList && (
+                      <RouteDetourList
+                        onRouteCount={onRouteCount}
+                        recommendations={recommendations}
+                        recLoading={recLoading}
+                        onAcceptRecommendation={handleAcceptRecommendation}
+                      />
+                    )}
                     {onRouteStations.map((station) => {
                       const isTesla = isTeslaStation(station);
                       const isWp = routeWaypoints.some((wp) => wp.statId === station.statId);
@@ -2378,6 +2394,7 @@ function App() {
                         </div>
                       );
                     })}
+
                   </div>
                 )}
               </section>
