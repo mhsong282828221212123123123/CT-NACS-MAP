@@ -6,8 +6,6 @@ import {
   Crosshair,
   Loader2,
   MapPin,
-  MessageCircle,
-  MessageSquare,
   Navigation,
   RefreshCw,
   RotateCcw,
@@ -39,7 +37,6 @@ import {
   formatWon,
 } from '../utils/route';
 import {
-  buildSmsShareUrl,
   createShortRouteShareUrl,
   isIosShareDevice,
 } from '../utils/routeShare';
@@ -528,11 +525,10 @@ export function RoutePanel({
   const tollText = evToll ? formatWon(evToll.discountedFare) : '';
   const showRecSection = Boolean(activeRoute && showDetourList);
 
-  const handleShareRoute = async (chooseKakao = false) => {
+  const handleShareRoute = async () => {
     if (!primaryShareUrl) return;
     if (typeof navigator.share === 'function') {
       try {
-        if (chooseKakao) showTimedFeedback('공유 메뉴에서 카카오톡을 선택하세요');
         await navigator.share({ title: shareTitle, text: shareDescription, url: primaryShareUrl });
         return;
       } catch (err) {
@@ -542,7 +538,7 @@ export function RoutePanel({
 
     try {
       await navigator.clipboard.writeText(primaryShareUrl);
-      showTimedFeedback(chooseKakao ? '링크를 복사했습니다. 카카오톡에 붙여넣으세요' : '경로 링크가 복사되었습니다');
+      showTimedFeedback('경로 링크가 복사되었습니다');
     } catch {
       showTimedFeedback('경로 링크를 복사하지 못했습니다');
     }
@@ -870,18 +866,6 @@ export function RoutePanel({
             <p className="route-share-feedback">아이폰 티맵으로는 경유지 2곳까지 보낼 수 있습니다.</p>
           )}
           <div className="route-share-row">
-            <button
-              type="button"
-              className="route-nav-btn kakao"
-              onClick={() => void handleShareRoute(true)}
-            >
-              <MessageCircle size={13} /> 카카오톡
-            </button>
-            {mobile && (
-              <a className="route-nav-btn share" href={buildSmsShareUrl(shareTitle, primaryShareUrl, ios)}>
-                <MessageSquare size={13} /> 문자 메시지
-              </a>
-            )}
             <button
               type="button"
               className="route-nav-btn share"
