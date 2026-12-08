@@ -499,9 +499,10 @@ export function RoutePanel({
     : effectiveRoute && ios
       ? buildTmapIosRouteAppUrl(effectiveRoute)
       : null;
-  const shareUrl = effectiveRoute
-    ? buildShareableRouteUrl(effectiveRoute, previewApi === apiBase ? `${apiBase}/share/route` : undefined)
-    : '';
+  const mapShareUrl = effectiveRoute ? buildShareableRouteUrl(effectiveRoute) : '';
+  const shareUrl = effectiveRoute && previewApi === apiBase
+    ? buildShareableRouteUrl(effectiveRoute, `${apiBase}/share/route`)
+    : mapShareUrl;
   const shareTitle = effectiveRoute ? `CT NACS 충전지도 · ${effectiveRoute.goal.label || '도착지'}` : '';
   const shareDescription = effectiveRoute
     ? [
@@ -515,14 +516,13 @@ export function RoutePanel({
     if (!shareUrl) return;
     if (chooseKakao && kakaoShare && effectiveRoute) {
       try {
-        const mapUrl = buildShareableRouteUrl(effectiveRoute);
         kakaoShare.Share.sendDefault({
           objectType: 'feed',
           content: {
             title: shareTitle,
             description: shareDescription,
             imageUrl: new URL(`${import.meta.env.BASE_URL}icon-512.png`, window.location.origin).href,
-            link: { mobileWebUrl: mapUrl, webUrl: mapUrl },
+            link: { mobileWebUrl: mapShareUrl, webUrl: mapShareUrl },
           },
         });
         return;
@@ -885,7 +885,7 @@ export function RoutePanel({
               <MessageCircle size={13} /> 카카오톡
             </button>
             {mobile && (
-              <a className="route-nav-btn share" href={buildSmsShareUrl(shareTitle, shareUrl, ios)}>
+              <a className="route-nav-btn share" href={buildSmsShareUrl(shareTitle, mapShareUrl, ios)}>
                 <MessageSquare size={13} /> 문자 메시지
               </a>
             )}
