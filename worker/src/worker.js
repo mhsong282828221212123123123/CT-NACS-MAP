@@ -1966,6 +1966,9 @@ export default {
           scope,
           state,
         });
+        if (cfg.routeConfigured) {
+          authParams.set('prompt_missing_scopes', 'true');
+        }
         return Response.redirect(`${TESLA_AUTH_URL}?${authParams.toString()}`, 302);
       }
 
