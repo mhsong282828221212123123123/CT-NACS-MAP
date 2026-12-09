@@ -467,6 +467,8 @@ export function RoutePanel({
   const shareDialId = useId();
   const shareDialButtonRef = useRef<HTMLButtonElement>(null);
   const sharePopoverRef = useRef<HTMLDivElement>(null);
+  const shareOptionsRef = useRef<HTMLDivElement>(null);
+  const closingShareAnimations = useRef<Animation[] | null>(null);
   const [shareFeedback, setShareFeedback] = useState<string | null>(null);
   const [shortShare, setShortShare] = useState<{ key: string; url: string } | null>(null);
   const [kakaoShare, setKakaoShare] = useState<Awaited<ReturnType<typeof loadKakaoShare>>>();
@@ -497,6 +499,39 @@ export function RoutePanel({
     popover.toggleAttribute('data-compact-arc', nearest.room < 114);
     popover.toggleAttribute('data-note-above', clientHeight - centerY < 150);
   }, []);
+
+  const resetShareDialClosing = () => {
+    const animations = closingShareAnimations.current;
+    closingShareAnimations.current = null;
+    animations?.forEach((animation) => animation.cancel());
+    if (shareOptionsRef.current) shareOptionsRef.current.inert = false;
+  };
+
+  const closeShareDial = () => {
+    const popover = sharePopoverRef.current;
+    const options = shareOptionsRef.current;
+    if (!popover || !options || closingShareAnimations.current) return;
+
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      popover.hidePopover();
+      return;
+    }
+
+    options.inert = true;
+    const animations = Array.from(options.children, (action) => {
+      const { transform, opacity } = getComputedStyle(action);
+      return action.animate([
+        { transform, opacity },
+        { transform: 'translate(-50%, -50%) scale(.65)', opacity: 0 },
+      ], { duration: 300, easing: 'cubic-bezier(.3, 0, .8, .35)', fill: 'forwards' });
+    });
+    closingShareAnimations.current = animations;
+    void Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
+      if (closingShareAnimations.current === animations && popover.matches(':popover-open')) {
+        popover.hidePopover();
+      }
+    });
+  };
 
   useEffect(() => {
     if (!shareDialOpen) return;
@@ -1101,6 +1136,7 @@ export function RoutePanel({
             popover="auto"
             aria-label="길안내 및 공유"
             onBeforeToggle={(event) => {
+              resetShareDialClosing();
               if (event.newState === 'open') positionSharePopover();
             }}
             onToggle={(event) => setShareDialOpen(event.newState === 'open')}
@@ -1109,13 +1145,12 @@ export function RoutePanel({
               <button
                 type="button"
                 className="route-share-trigger"
-                popoverTarget={shareDialId}
-                popoverTargetAction="hide"
+                onClick={closeShareDial}
               >
                 <X size={17} aria-hidden="true" />
                 닫기
               </button>
-              <div className="route-share-options" role="group" aria-label="길안내 및 공유">
+              <div ref={shareOptionsRef} className="route-share-options" role="group" aria-label="길안내 및 공유">
                 {shareActions.map(({ label, title, icon: Icon, color, href, onClick, disabled, busy }, index) => {
                   const props = {
                     className: `route-nav-btn ${color}`,
