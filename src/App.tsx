@@ -559,6 +559,7 @@ function App() {
     loadingLabel: boolean;
   } | null>(null);
   const [showTeslaModal, setShowTeslaModal] = useState(false);
+  const [teslaRouteReturnTo, setTeslaRouteReturnTo] = useState<string>();
   const [teslaOAuthNotice, setTeslaOAuthNotice] = useState<string | null>(null);
   const [teslaSessionId, setTeslaSessionId] = useState<string | null>(() =>
     loadStoredTeslaSession(),
@@ -2315,6 +2316,13 @@ function App() {
               userLocation={userLocation}
               stations={dataset?.stations ?? []}
               apiBase={STATUS_API_BASE}
+              teslaSessionId={teslaSessionId}
+              teslaVin={vehicleState.vin}
+              teslaVehicleName={vehicleState.vehicleName}
+              onOpenTeslaSettings={(returnTo) => {
+                setTeslaRouteReturnTo(returnTo);
+                setShowTeslaModal(true);
+              }}
               onChangeStart={handleChangeStart}
               onChangeGoal={handleChangeGoal}
               onSwapPoints={handleSwapRoutePoints}
@@ -2645,11 +2653,13 @@ function App() {
           vehicleState={vehicleState}
           teslaSessionId={teslaSessionId}
           oauthNotice={teslaOAuthNotice}
+          oauthReturnTo={teslaRouteReturnTo}
           onChangeDarkMode={setDarkMode}
           onChangeVehicleState={setVehicleState}
           onClearSession={() => setTeslaSessionId(null)}
           onClose={() => {
             setShowTeslaModal(false);
+            setTeslaRouteReturnTo(undefined);
             setTeslaOAuthNotice(null);
           }}
         >

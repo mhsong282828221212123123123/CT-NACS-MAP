@@ -99,6 +99,7 @@ export interface TeslaVehicleSummary {
 export interface TeslaConfigInfo {
   configured: boolean;
   publicKeyConfigured: boolean;
+  routeConfigured: boolean;
   redirectUri: string;
   publicKeyUrl: string;
   regionBase: string;

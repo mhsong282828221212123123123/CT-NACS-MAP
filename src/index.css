@@ -2411,6 +2411,15 @@ body,
   cursor: pointer;
 }
 
+.route-nav-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.route-share-feedback .share-more-btn {
+  margin-inline-start: 6px;
+}
+
 .route-nav-btn.naver {
   background: #03c75a;
   color: #ffffff;
@@ -3059,6 +3068,41 @@ body,
   font-size: 12.5px;
   font-weight: 800;
   color: #334155;
+}
+
+.tesla-account-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tesla-account-heading h4 {
+  margin: 0;
+}
+
+.tesla-permissions {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.tesla-permissions dt {
+  font-weight: 800;
+}
+
+.tesla-permissions dd {
+  margin: 2px 0 0;
+}
+
+.tesla-permissions dd + dt {
+  margin-top: 8px;
 }
 
 .tesla-master-toggle {
@@ -3738,6 +3782,7 @@ body,
 
 .app-shell.dark-mode .settings-theme-card,
 .app-shell.dark-mode .settings-margin-box,
+.app-shell.dark-mode .tesla-permissions,
 .app-shell.dark-mode .tesla-master-toggle,
 .app-shell.dark-mode .tesla-telemetry-meta {
   background: var(--panel);

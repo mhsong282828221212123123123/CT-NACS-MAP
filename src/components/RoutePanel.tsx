@@ -70,6 +70,10 @@ interface RoutePanelProps {
   userLocation: Coordinates | null;
   stations: NacsStation[];
   apiBase: string;
+  teslaSessionId: string | null;
+  teslaVin?: string;
+  teslaVehicleName?: string;
+  onOpenTeslaSettings: (returnTo: string) => void;
   onChangeStart: (point: RoutePoint | null) => void;
   onChangeGoal: (point: RoutePoint | null) => void;
   onSwapPoints: () => void;
@@ -420,6 +424,10 @@ export function RoutePanel({
   userLocation,
   stations,
   apiBase,
+  teslaSessionId,
+  teslaVin,
+  teslaVehicleName,
+  onOpenTeslaSettings,
   onChangeStart,
   onChangeGoal,
   onSwapPoints,
@@ -434,6 +442,14 @@ export function RoutePanel({
   onClose,
 }: RoutePanelProps) {
   const [collapsed, setCollapsed] = useState(false);
+  const [showShareOptions, setShowShareOptions] = useState(false);
+  const [teslaShareSending, setTeslaShareSending] = useState(false);
+  const [teslaShareFeedback, setTeslaShareFeedback] = useState<{
+    routeUrl: string;
+    message: string;
+    showSettings?: boolean;
+  } | null>(null);
+  const teslaShareInFlight = useRef(false);
   const [shareFeedback, setShareFeedback] = useState<string | null>(null);
   const [shortShare, setShortShare] = useState<{ key: string; url: string } | null>(null);
   const [kakaoShare, setKakaoShare] = useState<Awaited<ReturnType<typeof loadKakaoShare>>>();
@@ -536,6 +552,74 @@ export function RoutePanel({
   const evToll = activeRoute ? calculateEvTollFare(activeRoute.summary.tollFare) : null;
   const tollText = evToll ? formatWon(evToll.discountedFare) : '';
   const showRecSection = Boolean(activeRoute && showDetourList);
+
+  const canShareTeslaRoute = Boolean(effectiveRoute?.waypoints.length);
+  const teslaRouteIsCurrent = Boolean(
+    activeRoute && goalPoint &&
+    goalPoint.lat === activeRoute.goal.lat && goalPoint.lng === activeRoute.goal.lng &&
+    waypoints.length === activeRoute.waypoints.length &&
+    waypoints.every((point, index) =>
+      point.lat === activeRoute.waypoints[index].lat && point.lng === activeRoute.waypoints[index].lng,
+    ),
+  );
+  const teslaFeedback = teslaShareFeedback?.routeUrl === mapShareUrl ? teslaShareFeedback : null;
+
+  const shareTeslaRoute = async () => {
+    if (!effectiveRoute?.waypoints.length || !teslaRouteIsCurrent || !apiBase || routeLoading ||
+        teslaShareInFlight.current) return;
+    if (!teslaSessionId || !teslaVin) {
+      setTeslaShareFeedback({
+        routeUrl: mapShareUrl,
+        message: '설정에서 Tesla 계정을 연결하고 전송할 차량의 충전 상태를 불러와 주세요.',
+        showSettings: true,
+      });
+      return;
+    }
+
+    teslaShareInFlight.current = true;
+    setTeslaShareSending(true);
+    setTeslaShareFeedback(null);
+    const points = [...effectiveRoute.waypoints, effectiveRoute.goal].map(({ lat, lng, label }) => (
+      { lat, lng, label }
+    ));
+    try {
+      const response = await fetch(`${apiBase}/tesla/share-route`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Tesla-Session': teslaSessionId },
+        body: JSON.stringify({ vin: teslaVin, points }),
+        signal: AbortSignal.timeout(120000),
+      });
+      const result = await response.json() as {
+        ok?: boolean;
+        code?: string;
+        error?: string;
+        waypointCount?: number;
+      };
+      if (!response.ok || !result.ok) {
+        setTeslaShareFeedback({
+          routeUrl: mapShareUrl,
+          message: result.error ?? 'Tesla 경로 전송에 실패했습니다.',
+          showSettings: result.code === 'reconnect',
+        });
+        return;
+      }
+      if (result.waypointCount !== points.length - 1) {
+        throw new Error('Unexpected waypoint count in Tesla response');
+      }
+      setTeslaShareFeedback({
+        routeUrl: mapShareUrl,
+        message: `${teslaVehicleName || 'Tesla 차량'}가 경유지 ${result.waypointCount}곳과 도착지 전송 요청을 수락했습니다. 차량 내비에서 순서를 확인해 주세요.`,
+      });
+    } catch {
+      setTeslaShareFeedback({
+        routeUrl: mapShareUrl,
+        message: '전송 결과를 확인하지 못했습니다. 다시 보내기 전에 차량 내비를 확인해 주세요.',
+      });
+    } finally {
+      teslaShareInFlight.current = false;
+      setTeslaShareSending(false);
+    }
+  };
 
   const handleShareRoute = async (chooseKakao = false) => {
     if (!primaryShareUrl) return;
@@ -887,45 +971,85 @@ export function RoutePanel({
 
       {effectiveRoute && (
         <div className="route-share-actions">
-          {mobile && (
-            <div className="route-share-row">
-              <a className="route-nav-btn naver" href={buildNaverRouteAppUrl(effectiveRoute)}>
-                <Navigation size={13} /> 네이버지도
-              </a>
-              <a className="route-nav-btn kakao" href={buildKakaoRouteAppUrl(effectiveRoute)}>
-                <Navigation size={13} /> 카카오맵
-              </a>
-              {tmapUrl && (
-                <a className="route-nav-btn tmap" href={tmapUrl}>
-                  <Navigation size={13} /> 티맵
-                </a>
-              )}
-            </div>
-          )}
-          {ios && !tmapUrl && (
-            <p className="route-share-feedback">아이폰 티맵으로는 경유지 2곳까지 보낼 수 있습니다.</p>
-          )}
           <div className="route-share-row">
-            <button
-              type="button"
-              className="route-nav-btn kakao"
-              onClick={() => void handleShareRoute(true)}
-            >
-              <MessageCircle size={13} /> 카카오톡
-            </button>
-            {mobile && (
-              <a className="route-nav-btn share" href={buildSmsShareUrl(shareTitle, primaryShareUrl, ios)}>
-                <MessageSquare size={13} /> 문자 메시지
-              </a>
+            {canShareTeslaRoute && (
+              <button
+                type="button"
+                className="route-nav-btn share"
+                disabled={!teslaRouteIsCurrent || !apiBase || routeLoading || teslaShareSending}
+                onClick={() => void shareTeslaRoute()}
+              >
+                {teslaShareSending ? <Loader2 size={14} className="spin-icon" /> : <Navigation size={14} />}
+                경유지 포함 Tesla 전송
+              </button>
             )}
             <button
               type="button"
-              className="route-nav-btn share"
-              onClick={() => void handleShareRoute()}
+              className="share-more-btn"
+              aria-expanded={showShareOptions}
+              onClick={() => setShowShareOptions((open) => !open)}
             >
-              <Share2 size={13} /> 경로 공유
+              {mobile ? '길안내 · 공유' : '공유'}
+              {showShareOptions ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
             </button>
           </div>
+          {teslaFeedback && canShareTeslaRoute && (
+            <div className="route-share-feedback" role="status">
+              {teslaFeedback.message}
+              {teslaFeedback.showSettings && (
+                <button
+                  type="button"
+                  className="share-more-btn"
+                  onClick={() => onOpenTeslaSettings(mapShareUrl)}
+                >
+                  Tesla 연결 설정
+                </button>
+              )}
+            </div>
+          )}
+          {showShareOptions && (
+            <>
+              {mobile && (
+                <div className="route-share-row">
+                  <a className="route-nav-btn naver" href={buildNaverRouteAppUrl(effectiveRoute)}>
+                    <Navigation size={13} /> 네이버지도
+                  </a>
+                  <a className="route-nav-btn kakao" href={buildKakaoRouteAppUrl(effectiveRoute)}>
+                    <Navigation size={13} /> 카카오맵
+                  </a>
+                  {tmapUrl && (
+                    <a className="route-nav-btn tmap" href={tmapUrl}>
+                      <Navigation size={13} /> 티맵
+                    </a>
+                  )}
+                </div>
+              )}
+              {ios && !tmapUrl && (
+                <p className="route-share-feedback">아이폰 티맵으로는 경유지 2곳까지 보낼 수 있습니다.</p>
+              )}
+              <div className="route-share-row">
+                <button
+                  type="button"
+                  className="route-nav-btn kakao"
+                  onClick={() => void handleShareRoute(true)}
+                >
+                  <MessageCircle size={13} /> 카카오톡
+                </button>
+                {mobile && (
+                  <a className="route-nav-btn share" href={buildSmsShareUrl(shareTitle, primaryShareUrl, ios)}>
+                    <MessageSquare size={13} /> 문자 메시지
+                  </a>
+                )}
+                <button
+                  type="button"
+                  className="route-nav-btn share"
+                  onClick={() => void handleShareRoute()}
+                >
+                  <Share2 size={13} /> 경로 공유
+                </button>
+              </div>
+            </>
+          )}
           {shareFeedback && <div className="route-share-feedback" role="status">{shareFeedback}</div>}
         </div>
       )}
