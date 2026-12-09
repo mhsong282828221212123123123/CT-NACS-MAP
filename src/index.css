@@ -1124,23 +1124,36 @@ body,
   gap: 8px;
 }
 
-.mobile-share-row {
-  display: flex;
-  gap: 8px;
+.share-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+}
+
+.share-controls .share-more-btn {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.share-controls .share-more-btn:only-child {
+  grid-column: 1;
+  justify-self: start;
 }
 
 .share-primary-btn {
-  flex: 1;
+  grid-column: 1;
+  grid-row: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 9px 12px;
+  min-height: 38px;
+  padding: 5px 10px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 9px;
   background: #0f172a;
   color: #ffffff;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 700;
   cursor: pointer;
 }
@@ -1150,18 +1163,28 @@ body,
   align-items: center;
   justify-content: center;
   gap: 4px;
-  padding: 9px 12px;
+  min-height: 38px;
+  padding: 5px 10px;
   border: 1px solid #cbd5e1;
-  border-radius: 10px;
+  border-radius: 9px;
   background: #f8fafc;
   color: #334155;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 700;
   cursor: pointer;
 }
 
-.share-feedback {
-  font-size: 14px;
+.tesla-share-help {
+  grid-column: 1 / -1;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.tesla-share-help p {
+  margin: 0 0 2px;
+}
+
+.tesla-share-help a {
   color: #0284c7;
   font-weight: 600;
 }
@@ -3354,7 +3377,7 @@ body,
 }
 
 .app-shell.dark-mode .detail-info-item a,
-.app-shell.dark-mode .share-feedback,
+.app-shell.dark-mode .tesla-share-help a,
 .app-shell.dark-mode .route-share-feedback {
   color: var(--explorer-accent);
 }

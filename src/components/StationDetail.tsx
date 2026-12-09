@@ -7,7 +7,6 @@ import {
   Navigation,
   Phone,
   PlugZap,
-  Share2,
   X,
   Zap,
 } from 'lucide-react';
@@ -26,6 +25,7 @@ import {
   isTeslaStation,
 } from '../utils/geo';
 import { TeslaEmblem } from './TeslaEmblem';
+import { TeslaDestinationShare } from './TeslaDestinationShare';
 
 interface StationDetailProps {
   station: NacsStationWithDistance;
@@ -64,7 +64,6 @@ export function StationDetail({
   const isTesla = isTeslaStation(station);
   const showMobileShare = isMobileDevice();
   const [showMoreApps, setShowMoreApps] = useState(false);
-  const [shareFeedback, setShareFeedback] = useState<string | null>(null);
 
   const effectiveTimeIso = liveCheckedAt || statusUpdatedAt;
   const parsedPollTs = effectiveTimeIso ? Date.parse(effectiveTimeIso) : Number.NaN;
@@ -82,35 +81,7 @@ export function StationDetail({
 
   useEffect(() => {
     setShowMoreApps(false);
-    setShareFeedback(null);
   }, [station.statId]);
-
-  const handleMobileShare = async () => {
-    const mapsUrl = buildGoogleMapsUrl(station);
-    const shareData = {
-      title: station.statNm,
-      text: `${station.statNm}\n${station.addr}`,
-      url: mapsUrl,
-    };
-
-    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-      try {
-        await navigator.share(shareData);
-        return;
-      } catch (err) {
-        if (err instanceof DOMException && err.name === 'AbortError') {
-          return;
-        }
-      }
-    }
-
-    try {
-      await navigator.clipboard?.writeText(mapsUrl);
-      setShareFeedback('위치 링크가 복사되었습니다.');
-    } catch {
-      window.open(mapsUrl, '_blank', 'noopener,noreferrer');
-    }
-  };
 
   return (
     <section className="detail-sheet" aria-label="충전소 상세 정보">
@@ -244,25 +215,17 @@ export function StationDetail({
 
       {showMobileShare && (
         <div className="mobile-share-box">
-          <div className="mobile-share-row">
-            <button
-              type="button"
-              className="share-primary-btn"
-              onClick={() => void handleMobileShare()}
-            >
-              <Share2 size={15} /> 공유 (Tesla · 앱 전송)
-            </button>
+          <div className="share-controls">
+            <TeslaDestinationShare key={station.statId} destination={station} />
             <button
               type="button"
               className="share-more-btn"
               onClick={() => setShowMoreApps((prev) => !prev)}
               aria-expanded={showMoreApps}
             >
-              더보기 {showMoreApps ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+              길안내 {showMoreApps ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
             </button>
           </div>
-
-          {shareFeedback && <div className="share-feedback">{shareFeedback}</div>}
 
           {showMoreApps && (
             <div className="share-more-grid">
