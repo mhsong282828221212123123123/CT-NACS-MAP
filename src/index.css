@@ -2388,27 +2388,90 @@ body,
   padding: 0 12px 12px;
 }
 
-.route-share-row {
-  display: flex;
-  align-items: stretch;
-  gap: 3px;
-  overflow-x: auto;
+.route-share-dial {
+  position: relative;
+  justify-self: center;
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
 }
 
+.route-share-dial.is-open {
+  width: min(100%, 228px);
+  height: auto;
+  aspect-ratio: 1;
+  container-type: inline-size;
+}
+
+.route-share-dial.is-open::before {
+  content: "";
+  position: absolute;
+  inset: 32px;
+  border: 1px solid var(--line, #cbd5e1);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.route-share-trigger,
 .route-nav-btn {
-  flex: 1 0 auto;
   display: inline-flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-height: 36px;
-  padding: 3px 4px;
-  border: 0;
-  border-radius: 7px;
+  gap: 3px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 50%;
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 750;
+  line-height: 1.15;
   text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
+}
+
+.route-share-trigger {
+  z-index: 1;
+  width: 54px;
+  height: 54px;
+  background: #0f172a;
+  color: #ffffff;
+}
+
+.route-share-options {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.route-nav-btn {
+  --share-radius: min(82px, calc(50cqi - 30px));
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 54px;
+  height: 54px;
+  transform: translate(-50%, -50%) rotate(var(--share-angle)) translateX(var(--share-radius)) rotate(calc(-1 * var(--share-angle)));
+  pointer-events: auto;
+  animation: route-share-appear 150ms ease-out both;
+}
+
+.route-share-trigger:focus-visible,
+.route-nav-btn:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+@keyframes route-share-appear {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .route-nav-btn {
+    animation: none;
+  }
 }
 
 .route-nav-btn:disabled {
@@ -3649,6 +3712,7 @@ body,
   color: #adb8b6;
 }
 
+.app-shell.dark-mode .route-share-trigger,
 .app-shell.dark-mode .route-nav-btn.share {
   background: var(--line);
   color: #eff3f1;

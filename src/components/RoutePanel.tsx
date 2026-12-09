@@ -1,17 +1,23 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpDown,
   ChevronDown,
   ChevronUp,
   Crosshair,
+  Ellipsis,
   Loader2,
   MapPin,
+  MessageCircle,
+  MessageSquare,
   Navigation,
   RefreshCw,
   RotateCcw,
   Search,
+  Share2,
   X,
 } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import type {
   ActiveRoute,
   Coordinates,
@@ -42,6 +48,17 @@ import {
   loadKakaoShare,
 } from '../utils/routeShare';
 import { RouteDetourList } from './RouteDetourList';
+
+interface RouteShareAction {
+  label: string;
+  title?: string;
+  icon: LucideIcon;
+  color: 'naver' | 'kakao' | 'tmap' | 'share';
+  href?: string;
+  onClick?: () => void;
+  disabled?: boolean;
+  busy?: boolean;
+}
 
 interface RoutePanelProps {
   startPoint: RoutePoint | null;
@@ -446,6 +463,9 @@ export function RoutePanel({
     showSettings?: boolean;
   } | null>(null);
   const teslaShareInFlight = useRef(false);
+  const [shareDialOpen, setShareDialOpen] = useState(false);
+  const shareDialId = useId();
+  const shareDialButtonRef = useRef<HTMLButtonElement>(null);
   const [shareFeedback, setShareFeedback] = useState<string | null>(null);
   const [shortShare, setShortShare] = useState<{ key: string; url: string } | null>(null);
   const [kakaoShare, setKakaoShare] = useState<Awaited<ReturnType<typeof loadKakaoShare>>>();
@@ -673,6 +693,52 @@ export function RoutePanel({
       showTimedFeedback('경로 링크를 복사하지 못했습니다');
     }
   };
+
+  const shareActions: RouteShareAction[] = [];
+  if (showTeslaShare) {
+    shareActions.push({
+      label: teslaShareSending ? '전송 중' : 'Tesla',
+      title: 'Tesla 경로 공유',
+      icon: teslaShareSending ? Loader2 : Navigation,
+      color: 'share',
+      disabled: routeLoading || teslaShareSending,
+      busy: teslaShareSending,
+      onClick: () => void shareTeslaRoute(),
+    });
+  }
+  if (effectiveRoute && mobile) {
+    shareActions.push(
+      { label: '네이버지도', icon: Navigation, color: 'naver', href: buildNaverRouteAppUrl(effectiveRoute) },
+      { label: '카카오맵', icon: Navigation, color: 'kakao', href: buildKakaoRouteAppUrl(effectiveRoute) },
+    );
+    if (tmapUrl || ios) {
+      shareActions.push({
+        label: '티맵', icon: Navigation, color: 'tmap', href: tmapUrl ?? undefined,
+        disabled: !tmapUrl,
+      });
+    }
+  }
+  if (effectiveRoute) {
+    shareActions.push({
+      label: '카카오톡',
+      icon: MessageCircle,
+      color: 'kakao',
+      onClick: () => void handleShareRoute(true),
+    });
+    if (mobile) {
+      shareActions.push({
+        label: '문자', title: '문자 메시지', icon: MessageSquare, color: 'share',
+        href: buildSmsShareUrl(shareTitle, primaryShareUrl, ios),
+      });
+    }
+    shareActions.push({
+      label: '더보기',
+      title: '더보기 · 다른 앱으로 경로 공유',
+      icon: Ellipsis,
+      color: 'share',
+      onClick: () => void handleShareRoute(),
+    });
+  }
 
   return (
     <section className={`route-panel ${collapsed ? 'is-collapsed' : ''}`} aria-label="경로상 충전소 탐색">
@@ -975,72 +1041,66 @@ export function RoutePanel({
         </div>
       )}
 
-      {(showTeslaShare || effectiveRoute) && (
+      {shareActions.length > 0 && (
         <div className="route-share-actions">
-          <div className="route-share-row" role="group" aria-label="길안내 및 공유">
-            {showTeslaShare && (
-              <button
-                type="button"
-                className="route-nav-btn share"
-                aria-label="Tesla 경로 공유"
-                title="Tesla 경로 공유"
-                aria-busy={teslaShareSending}
-                disabled={routeLoading || teslaShareSending}
-                onClick={() => void shareTeslaRoute()}
-              >
-                {teslaShareSending ? '전송 중' : 'Tesla'}
-              </button>
-            )}
-            {effectiveRoute && (
-              <>
-                {mobile && (
+          <div
+            className={`route-share-dial${shareDialOpen ? ' is-open' : ''}`}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && shareDialOpen) {
+                event.stopPropagation();
+                setShareDialOpen(false);
+                shareDialButtonRef.current?.focus();
+              }
+            }}
+          >
+            <button
+              type="button"
+              ref={shareDialButtonRef}
+              className="route-share-trigger"
+              aria-expanded={shareDialOpen}
+              aria-controls={shareDialId}
+              onClick={() => setShareDialOpen((open) => !open)}
+            >
+              {shareDialOpen ? <X size={17} aria-hidden="true" /> : <Share2 size={17} aria-hidden="true" />}
+              {shareDialOpen ? '닫기' : '공유'}
+            </button>
+            <div
+              id={shareDialId}
+              className="route-share-options"
+              role="group"
+              aria-label="길안내 및 공유"
+              hidden={!shareDialOpen}
+            >
+              {shareActions.map(({ label, title, icon: Icon, color, href, onClick, disabled, busy }, index) => {
+                const angle = -90 + index * 360 / shareActions.length;
+                const props = {
+                  className: `route-nav-btn ${color}`,
+                  'aria-label': title,
+                  title,
+                  style: { '--share-angle': `${angle}deg` } as CSSProperties,
+                };
+                const content = (
                   <>
-                    <a
-                      className="route-nav-btn naver"
-                      aria-label="네이버지도"
-                      title="네이버지도"
-                      href={buildNaverRouteAppUrl(effectiveRoute)}
-                    >
-                      네이버
-                    </a>
-                    <a className="route-nav-btn kakao" href={buildKakaoRouteAppUrl(effectiveRoute)}>
-                      카카오맵
-                    </a>
-                    {tmapUrl && (
-                      <a className="route-nav-btn tmap" href={tmapUrl}>
-                        티맵
-                      </a>
-                    )}
+                    <Icon size={15} className={busy ? 'spin-icon' : undefined} aria-hidden="true" />
+                    <span>{label}</span>
                   </>
-                )}
-                <button
-                  type="button"
-                  className="route-nav-btn kakao"
-                  onClick={() => void handleShareRoute(true)}
-                >
-                  카카오톡
-                </button>
-                {mobile && (
-                  <a
-                    className="route-nav-btn share"
-                    aria-label="문자 메시지"
-                    title="문자 메시지"
-                    href={buildSmsShareUrl(shareTitle, primaryShareUrl, ios)}
+                );
+                return href ? (
+                  <a key={title ?? label} {...props} href={href}>{content}</a>
+                ) : (
+                  <button
+                    key={title ?? label}
+                    {...props}
+                    type="button"
+                    aria-busy={busy}
+                    disabled={disabled}
+                    onClick={onClick}
                   >
-                    문자
-                  </a>
-                )}
-                <button
-                  type="button"
-                  className="route-nav-btn share"
-                  aria-label="경로 공유"
-                  title="경로 공유"
-                  onClick={() => void handleShareRoute()}
-                >
-                  공유
-                </button>
-              </>
-            )}
+                    {content}
+                  </button>
+                );
+              })}
+            </div>
           </div>
           {showTeslaShare && teslaFeedback && (
             <div className="route-share-feedback" role="status">
@@ -1056,7 +1116,7 @@ export function RoutePanel({
               )}
             </div>
           )}
-          {effectiveRoute && ios && !tmapUrl && (
+          {shareDialOpen && effectiveRoute && ios && !tmapUrl && (
             <p className="route-share-feedback">아이폰 티맵으로는 경유지 2곳까지 보낼 수 있습니다.</p>
           )}
           {shareFeedback && <div className="route-share-feedback" role="status">{shareFeedback}</div>}
