@@ -250,7 +250,7 @@ export function StationDetail({
               className="share-primary-btn"
               onClick={() => void handleMobileShare()}
             >
-              <Share2 size={15} /> 공유 (Tesla · 앱 전송)
+              <Share2 size={15} /> 위치 공유
             </button>
             <button
               type="button"

@@ -73,7 +73,7 @@ interface RoutePanelProps {
   teslaSessionId: string | null;
   teslaVin?: string;
   teslaVehicleName?: string;
-  onOpenTeslaSettings: (returnTo: string) => void;
+  onOpenTeslaSettings: (returnTo?: string) => void;
   onChangeStart: (point: RoutePoint | null) => void;
   onChangeGoal: (point: RoutePoint | null) => void;
   onSwapPoints: () => void;
@@ -553,7 +553,7 @@ export function RoutePanel({
   const tollText = evToll ? formatWon(evToll.discountedFare) : '';
   const showRecSection = Boolean(activeRoute && showDetourList);
 
-  const canShareTeslaRoute = Boolean(effectiveRoute?.waypoints.length);
+  const showTeslaShare = Boolean(apiBase && teslaSessionId);
   const teslaRouteIsCurrent = Boolean(
     activeRoute && goalPoint &&
     goalPoint.lat === activeRoute.goal.lat && goalPoint.lng === activeRoute.goal.lng &&
@@ -565,12 +565,22 @@ export function RoutePanel({
   const teslaFeedback = teslaShareFeedback?.routeUrl === mapShareUrl ? teslaShareFeedback : null;
 
   const shareTeslaRoute = async () => {
-    if (!effectiveRoute?.waypoints.length || !teslaRouteIsCurrent || !apiBase || routeLoading ||
-        teslaShareInFlight.current) return;
-    if (!teslaSessionId || !teslaVin) {
+    if (!apiBase || !teslaSessionId || routeLoading || teslaShareInFlight.current) return;
+    if (!effectiveRoute || !teslaRouteIsCurrent) {
       setTeslaShareFeedback({
         routeUrl: mapShareUrl,
-        message: '설정에서 Tesla 계정을 연결하고 전송할 차량의 충전 상태를 불러와 주세요.',
+        message: '경유지와 도착지를 설정한 뒤 경로를 탐색해 주세요.',
+      });
+      return;
+    }
+    if (effectiveRoute.waypoints.length === 0) {
+      setTeslaShareFeedback({ routeUrl: mapShareUrl, message: '경유지를 한 곳 이상 추가해 주세요.' });
+      return;
+    }
+    if (!teslaVin) {
+      setTeslaShareFeedback({
+        routeUrl: mapShareUrl,
+        message: '설정에서 전송할 Tesla 차량을 선택하고 충전 상태를 불러와 주세요.',
         showSettings: true,
       });
       return;
@@ -969,45 +979,47 @@ export function RoutePanel({
         </div>
       )}
 
-      {effectiveRoute && (
+      {(showTeslaShare || effectiveRoute) && (
         <div className="route-share-actions">
           <div className="route-share-row">
-            {canShareTeslaRoute && (
+            {showTeslaShare && (
               <button
                 type="button"
                 className="route-nav-btn share"
-                disabled={!teslaRouteIsCurrent || !apiBase || routeLoading || teslaShareSending}
+                disabled={routeLoading || teslaShareSending}
                 onClick={() => void shareTeslaRoute()}
               >
                 {teslaShareSending ? <Loader2 size={14} className="spin-icon" /> : <Navigation size={14} />}
-                경유지 포함 Tesla 전송
+                Tesla 경로 공유
               </button>
             )}
-            <button
-              type="button"
-              className="share-more-btn"
-              aria-expanded={showShareOptions}
-              onClick={() => setShowShareOptions((open) => !open)}
-            >
-              {mobile ? '길안내 · 공유' : '공유'}
-              {showShareOptions ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-            </button>
+            {effectiveRoute && (
+              <button
+                type="button"
+                className="share-more-btn"
+                aria-expanded={showShareOptions}
+                onClick={() => setShowShareOptions((open) => !open)}
+              >
+                {mobile ? '길안내 · 공유' : '공유'}
+                {showShareOptions ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+              </button>
+            )}
           </div>
-          {teslaFeedback && canShareTeslaRoute && (
+          {showTeslaShare && teslaFeedback && (
             <div className="route-share-feedback" role="status">
               {teslaFeedback.message}
               {teslaFeedback.showSettings && (
                 <button
                   type="button"
                   className="share-more-btn"
-                  onClick={() => onOpenTeslaSettings(mapShareUrl)}
+                  onClick={() => onOpenTeslaSettings(mapShareUrl || undefined)}
                 >
                   Tesla 연결 설정
                 </button>
               )}
             </div>
           )}
-          {showShareOptions && (
+          {effectiveRoute && showShareOptions && (
             <>
               {mobile && (
                 <div className="route-share-row">
