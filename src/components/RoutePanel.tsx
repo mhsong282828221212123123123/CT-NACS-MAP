@@ -466,12 +466,49 @@ export function RoutePanel({
   const [shareDialOpen, setShareDialOpen] = useState(false);
   const shareDialId = useId();
   const shareDialButtonRef = useRef<HTMLButtonElement>(null);
+  const sharePopoverRef = useRef<HTMLDivElement>(null);
   const [shareFeedback, setShareFeedback] = useState<string | null>(null);
   const [shortShare, setShortShare] = useState<{ key: string; url: string } | null>(null);
   const [kakaoShare, setKakaoShare] = useState<Awaited<ReturnType<typeof loadKakaoShare>>>();
   const lastCollapsedRouteRef = useRef<ActiveRoute | null>(null);
   const shareTimerRef = useRef<number | null>(null);
   const mobile = isMobileDevice();
+
+  const positionSharePopover = useCallback(() => {
+    const trigger = shareDialButtonRef.current;
+    const popover = sharePopoverRef.current;
+    if (!trigger || !popover) return;
+
+    const margin = 12;
+    const gap = 8;
+    const { clientWidth, clientHeight } = document.documentElement;
+    const anchor = trigger.getBoundingClientRect();
+    const width = popover.offsetWidth || Math.min(228, clientWidth - 2 * margin);
+    const height = popover.offsetHeight || width;
+    const left = Math.max(margin, Math.min(
+      anchor.left + (anchor.width - width) / 2,
+      clientWidth - width - margin,
+    ));
+    const above = anchor.top - height - gap;
+    const below = anchor.bottom + gap;
+    const top = Math.max(margin, Math.min(
+      above >= margin ? above : below,
+      clientHeight - height - margin,
+    ));
+    popover.style.left = `${left}px`;
+    popover.style.top = `${top}px`;
+  }, []);
+
+  useEffect(() => {
+    if (!shareDialOpen) return;
+    positionSharePopover();
+    window.addEventListener('resize', positionSharePopover);
+    window.addEventListener('scroll', positionSharePopover, true);
+    return () => {
+      window.removeEventListener('resize', positionSharePopover);
+      window.removeEventListener('scroll', positionSharePopover, true);
+    };
+  }, [positionSharePopover, shareDialOpen]);
 
   useEffect(() => {
     setShareFeedback(null);
@@ -1043,64 +1080,76 @@ export function RoutePanel({
 
       {shareActions.length > 0 && (
         <div className="route-share-actions">
-          <div
-            className={`route-share-dial${shareDialOpen ? ' is-open' : ''}`}
-            onKeyDown={(event) => {
-              if (event.key === 'Escape' && shareDialOpen) {
-                event.stopPropagation();
-                setShareDialOpen(false);
-                shareDialButtonRef.current?.focus();
-              }
-            }}
+          <button
+            type="button"
+            ref={shareDialButtonRef}
+            className="route-share-trigger"
+            aria-expanded={shareDialOpen}
+            aria-controls={shareDialId}
+            popoverTarget={shareDialId}
           >
-            <button
-              type="button"
-              ref={shareDialButtonRef}
-              className="route-share-trigger"
-              aria-expanded={shareDialOpen}
-              aria-controls={shareDialId}
-              onClick={() => setShareDialOpen((open) => !open)}
-            >
-              {shareDialOpen ? <X size={17} aria-hidden="true" /> : <Share2 size={17} aria-hidden="true" />}
-              {shareDialOpen ? '닫기' : '공유'}
-            </button>
-            <div
-              id={shareDialId}
-              className="route-share-options"
-              role="group"
-              aria-label="길안내 및 공유"
-              hidden={!shareDialOpen}
-            >
-              {shareActions.map(({ label, title, icon: Icon, color, href, onClick, disabled, busy }, index) => {
-                const angle = -90 + index * 360 / shareActions.length;
-                const props = {
-                  className: `route-nav-btn ${color}`,
-                  'aria-label': title,
-                  title,
-                  style: { '--share-angle': `${angle}deg` } as CSSProperties,
-                };
-                const content = (
-                  <>
-                    <Icon size={15} className={busy ? 'spin-icon' : undefined} aria-hidden="true" />
-                    <span>{label}</span>
-                  </>
-                );
-                return href ? (
-                  <a key={title ?? label} {...props} href={href}>{content}</a>
-                ) : (
-                  <button
-                    key={title ?? label}
-                    {...props}
-                    type="button"
-                    aria-busy={busy}
-                    disabled={disabled}
-                    onClick={onClick}
-                  >
-                    {content}
-                  </button>
-                );
-              })}
+            <Share2 size={17} aria-hidden="true" />
+            공유
+          </button>
+          <div
+            id={shareDialId}
+            ref={sharePopoverRef}
+            className="route-share-popover"
+            popover="auto"
+            aria-label="길안내 및 공유"
+            onBeforeToggle={(event) => {
+              if (event.newState === 'open') positionSharePopover();
+            }}
+            onToggle={(event) => setShareDialOpen(event.newState === 'open')}
+          >
+            <div className="route-share-dial">
+              <button
+                type="button"
+                className="route-share-trigger"
+                popoverTarget={shareDialId}
+                popoverTargetAction="hide"
+              >
+                <X size={17} aria-hidden="true" />
+                닫기
+              </button>
+              <div className="route-share-options" role="group" aria-label="길안내 및 공유">
+                {shareActions.map(({ label, title, icon: Icon, color, href, onClick, disabled, busy }, index) => {
+                  const angle = -90 + index * 360 / shareActions.length;
+                  const props = {
+                    className: `route-nav-btn ${color}`,
+                    'aria-label': title,
+                    title,
+                    style: { '--share-angle': `${angle}deg` } as CSSProperties,
+                  };
+                  const content = (
+                    <>
+                      <Icon size={15} className={busy ? 'spin-icon' : undefined} aria-hidden="true" />
+                      <span>{label}</span>
+                    </>
+                  );
+                  return href ? (
+                    <a key={title ?? label} {...props} href={href} onClick={() => sharePopoverRef.current?.hidePopover()}>{content}</a>
+                  ) : (
+                    <button
+                      key={title ?? label}
+                      {...props}
+                      type="button"
+                      aria-busy={busy}
+                      disabled={disabled}
+                      onClick={() => {
+                        onClick?.();
+                        sharePopoverRef.current?.hidePopover();
+                      }}
+                    >
+                      {content}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
+            {effectiveRoute && ios && !tmapUrl && (
+              <p className="route-share-feedback">아이폰 티맵으로는 경유지 2곳까지 보낼 수 있습니다.</p>
+            )}
           </div>
           {showTeslaShare && teslaFeedback && (
             <div className="route-share-feedback" role="status">
@@ -1115,9 +1164,6 @@ export function RoutePanel({
                 </button>
               )}
             </div>
-          )}
-          {shareDialOpen && effectiveRoute && ios && !tmapUrl && (
-            <p className="route-share-feedback">아이폰 티맵으로는 경유지 2곳까지 보낼 수 있습니다.</p>
           )}
           {shareFeedback && <div className="route-share-feedback" role="status">{shareFeedback}</div>}
         </div>
