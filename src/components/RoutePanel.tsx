@@ -6,13 +6,10 @@ import {
   Crosshair,
   Loader2,
   MapPin,
-  MessageCircle,
-  MessageSquare,
   Navigation,
   RefreshCw,
   RotateCcw,
   Search,
-  Share2,
   X,
 } from 'lucide-react';
 import type {
@@ -442,7 +439,6 @@ export function RoutePanel({
   onClose,
 }: RoutePanelProps) {
   const [collapsed, setCollapsed] = useState(false);
-  const [showShareOptions, setShowShareOptions] = useState(false);
   const [teslaShareSending, setTeslaShareSending] = useState(false);
   const [teslaShareFeedback, setTeslaShareFeedback] = useState<{
     routeUrl: string;
@@ -981,28 +977,69 @@ export function RoutePanel({
 
       {(showTeslaShare || effectiveRoute) && (
         <div className="route-share-actions">
-          <div className="route-share-row">
+          <div className="route-share-row" role="group" aria-label="길안내 및 공유">
             {showTeslaShare && (
               <button
                 type="button"
                 className="route-nav-btn share"
+                aria-label="Tesla 경로 공유"
+                title="Tesla 경로 공유"
+                aria-busy={teslaShareSending}
                 disabled={routeLoading || teslaShareSending}
                 onClick={() => void shareTeslaRoute()}
               >
-                {teslaShareSending ? <Loader2 size={14} className="spin-icon" /> : <Navigation size={14} />}
-                Tesla 경로 공유
+                {teslaShareSending ? '전송 중' : 'Tesla'}
               </button>
             )}
             {effectiveRoute && (
-              <button
-                type="button"
-                className="share-more-btn"
-                aria-expanded={showShareOptions}
-                onClick={() => setShowShareOptions((open) => !open)}
-              >
-                {mobile ? '길안내 · 공유' : '공유'}
-                {showShareOptions ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-              </button>
+              <>
+                {mobile && (
+                  <>
+                    <a
+                      className="route-nav-btn naver"
+                      aria-label="네이버지도"
+                      title="네이버지도"
+                      href={buildNaverRouteAppUrl(effectiveRoute)}
+                    >
+                      네이버
+                    </a>
+                    <a className="route-nav-btn kakao" href={buildKakaoRouteAppUrl(effectiveRoute)}>
+                      카카오맵
+                    </a>
+                    {tmapUrl && (
+                      <a className="route-nav-btn tmap" href={tmapUrl}>
+                        티맵
+                      </a>
+                    )}
+                  </>
+                )}
+                <button
+                  type="button"
+                  className="route-nav-btn kakao"
+                  onClick={() => void handleShareRoute(true)}
+                >
+                  카카오톡
+                </button>
+                {mobile && (
+                  <a
+                    className="route-nav-btn share"
+                    aria-label="문자 메시지"
+                    title="문자 메시지"
+                    href={buildSmsShareUrl(shareTitle, primaryShareUrl, ios)}
+                  >
+                    문자
+                  </a>
+                )}
+                <button
+                  type="button"
+                  className="route-nav-btn share"
+                  aria-label="경로 공유"
+                  title="경로 공유"
+                  onClick={() => void handleShareRoute()}
+                >
+                  공유
+                </button>
+              </>
             )}
           </div>
           {showTeslaShare && teslaFeedback && (
@@ -1019,48 +1056,8 @@ export function RoutePanel({
               )}
             </div>
           )}
-          {effectiveRoute && showShareOptions && (
-            <>
-              {mobile && (
-                <div className="route-share-row">
-                  <a className="route-nav-btn naver" href={buildNaverRouteAppUrl(effectiveRoute)}>
-                    <Navigation size={13} /> 네이버지도
-                  </a>
-                  <a className="route-nav-btn kakao" href={buildKakaoRouteAppUrl(effectiveRoute)}>
-                    <Navigation size={13} /> 카카오맵
-                  </a>
-                  {tmapUrl && (
-                    <a className="route-nav-btn tmap" href={tmapUrl}>
-                      <Navigation size={13} /> 티맵
-                    </a>
-                  )}
-                </div>
-              )}
-              {ios && !tmapUrl && (
-                <p className="route-share-feedback">아이폰 티맵으로는 경유지 2곳까지 보낼 수 있습니다.</p>
-              )}
-              <div className="route-share-row">
-                <button
-                  type="button"
-                  className="route-nav-btn kakao"
-                  onClick={() => void handleShareRoute(true)}
-                >
-                  <MessageCircle size={13} /> 카카오톡
-                </button>
-                {mobile && (
-                  <a className="route-nav-btn share" href={buildSmsShareUrl(shareTitle, primaryShareUrl, ios)}>
-                    <MessageSquare size={13} /> 문자 메시지
-                  </a>
-                )}
-                <button
-                  type="button"
-                  className="route-nav-btn share"
-                  onClick={() => void handleShareRoute()}
-                >
-                  <Share2 size={13} /> 경로 공유
-                </button>
-              </div>
-            </>
+          {effectiveRoute && ios && !tmapUrl && (
+            <p className="route-share-feedback">아이폰 티맵으로는 경유지 2곳까지 보낼 수 있습니다.</p>
           )}
           {shareFeedback && <div className="route-share-feedback" role="status">{shareFeedback}</div>}
         </div>
