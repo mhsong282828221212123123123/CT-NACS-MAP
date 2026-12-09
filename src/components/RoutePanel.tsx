@@ -479,24 +479,23 @@ export function RoutePanel({
     const popover = sharePopoverRef.current;
     if (!trigger || !popover) return;
 
-    const margin = 12;
-    const gap = 8;
     const { clientWidth, clientHeight } = document.documentElement;
     const anchor = trigger.getBoundingClientRect();
-    const width = popover.offsetWidth || Math.min(228, clientWidth - 2 * margin);
-    const height = popover.offsetHeight || width;
-    const left = Math.max(margin, Math.min(
-      anchor.left + (anchor.width - width) / 2,
-      clientWidth - width - margin,
-    ));
-    const above = anchor.top - height - gap;
-    const below = anchor.bottom + gap;
-    const top = Math.max(margin, Math.min(
-      above >= margin ? above : below,
-      clientHeight - height - margin,
-    ));
-    popover.style.left = `${left}px`;
-    popover.style.top = `${top}px`;
+    const centerX = anchor.left + anchor.width / 2;
+    const centerY = anchor.top + anchor.height / 2;
+    // Near the viewport edge, open a half-circle toward the available space.
+    const nearest = [
+      { room: centerY, start: 0 },
+      { room: clientHeight - centerY, start: -180 },
+      { room: centerX, start: -90 },
+      { room: clientWidth - centerX, start: 90 },
+    ].reduce((a, b) => a.room < b.room ? a : b);
+
+    popover.style.left = `${centerX}px`;
+    popover.style.top = `${centerY}px`;
+    popover.style.setProperty('--share-arc-start', `${nearest.start}deg`);
+    popover.toggleAttribute('data-compact-arc', nearest.room < 114);
+    popover.toggleAttribute('data-note-above', clientHeight - centerY < 150);
   }, []);
 
   useEffect(() => {
@@ -1095,6 +1094,10 @@ export function RoutePanel({
             id={shareDialId}
             ref={sharePopoverRef}
             className="route-share-popover"
+            style={{
+              '--share-circle-step': `${360 / shareActions.length}deg`,
+              '--share-arc-step': `${180 / Math.max(1, shareActions.length - 1)}deg`,
+            } as CSSProperties}
             popover="auto"
             aria-label="길안내 및 공유"
             onBeforeToggle={(event) => {
@@ -1114,12 +1117,14 @@ export function RoutePanel({
               </button>
               <div className="route-share-options" role="group" aria-label="길안내 및 공유">
                 {shareActions.map(({ label, title, icon: Icon, color, href, onClick, disabled, busy }, index) => {
-                  const angle = -90 + index * 360 / shareActions.length;
                   const props = {
                     className: `route-nav-btn ${color}`,
                     'aria-label': title,
                     title,
-                    style: { '--share-angle': `${angle}deg` } as CSSProperties,
+                    style: {
+                      '--share-index': shareActions.length === 1 ? 0.5 : index,
+                      '--share-delay': `${index * 450 / Math.max(1, shareActions.length - 1)}ms`,
+                    } as CSSProperties,
                   };
                   const content = (
                     <>
@@ -1148,7 +1153,7 @@ export function RoutePanel({
               </div>
             </div>
             {effectiveRoute && ios && !tmapUrl && (
-              <p className="route-share-feedback">아이폰 티맵으로는 경유지 2곳까지 보낼 수 있습니다.</p>
+              <p className="route-share-feedback route-share-note">아이폰 티맵으로는 경유지 2곳까지 보낼 수 있습니다.</p>
             )}
           </div>
           {showTeslaShare && teslaFeedback && (
