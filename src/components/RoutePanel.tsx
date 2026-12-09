@@ -53,7 +53,7 @@ interface RouteShareAction {
   label: string;
   title?: string;
   icon: LucideIcon;
-  color: 'naver' | 'kakao' | 'tmap' | 'share';
+  color: 'naver' | 'kakao' | 'tmap' | 'share' | 'tesla';
   href?: string;
   onClick?: () => void;
   disabled?: boolean;
@@ -736,7 +736,7 @@ export function RoutePanel({
       label: teslaShareSending ? '전송 중' : 'Tesla',
       title: 'Tesla 경로 공유',
       icon: teslaShareSending ? Loader2 : Navigation,
-      color: 'share',
+      color: 'tesla',
       disabled: routeLoading || teslaShareSending,
       busy: teslaShareSending,
       onClick: () => void shareTeslaRoute(),
