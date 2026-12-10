@@ -4130,7 +4130,7 @@ body,
 .explorer-ui .station-card-dist { color: var(--explorer-accent); }
 .explorer-dock, .explorer-reopen { display: none; }
 @media (min-width: 821px) {
-  .explorer-ui .main-layout { padding: 12px; gap: 12px; }
+  .explorer-ui .main-layout { padding: 12px; gap: 12px; transition: column-gap 200ms ease-in-out; }
   .explorer-ui .sidebar, .explorer-ui .map-stage {
     border: 1px solid var(--line);
     border-radius: 18px;
@@ -4303,6 +4303,17 @@ body,
   backdrop-filter: blur(5px);
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .waypoint-warning-toast[open]::backdrop {
+    animation: warning-backdrop-in 100ms ease-in-out;
+  }
+  .waypoint-warning-toast[open][inert]::backdrop {
+    animation: warning-backdrop-out 100ms ease-in-out forwards;
+  }
+}
+@keyframes warning-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes warning-backdrop-out { from { opacity: 1; } to { opacity: 0; } }
+
 .waypoint-warning-content {
   padding: 16px;
 }
@@ -4395,5 +4406,5 @@ body,
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .explorer-ui .main-layout .sidebar, .settings-legal::details-content { transition: none; }
+  .explorer-ui .main-layout, .explorer-ui .main-layout .sidebar, .settings-legal::details-content { transition: none; }
 }

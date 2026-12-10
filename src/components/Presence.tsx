@@ -6,6 +6,7 @@ export function Presence({ children, fold = false }: {
   fold?: boolean;
 }) {
   const visible = Boolean(children);
+  const initiallyExpanded = useRef(visible && fold);
   const host = useRef<HTMLDivElement>(null);
   const last = useRef<ReactElement | null>(null);
   const running = useRef<Animation | null>(null);
@@ -16,6 +17,9 @@ export function Presence({ children, fold = false }: {
   }, [children]);
 
   useLayoutEffect(() => {
+    if (!visible) initiallyExpanded.current = false;
+    // An already-expanded child must have its natural size when its parent opens.
+    if (initiallyExpanded.current) return;
     const element = host.current?.firstElementChild;
     if (!(element instanceof HTMLElement)) return;
     const previous = running.current;
@@ -56,11 +60,22 @@ export function Presence({ children, fold = false }: {
     running.current = animation;
     animation.onfinish = () => {
       if (running.current !== animation) return;
-      finish();
+      if (!visible) {
+        // Keep the final frame applied until React commits the removal.
+        finish();
+        return;
+      }
       animation.cancel();
       running.current = null;
     };
   }, [visible, fold]);
+
+  useLayoutEffect(() => {
+    if (!host.current) {
+      running.current?.cancel();
+      running.current = null;
+    }
+  }, [retained]);
 
   useLayoutEffect(() => () => running.current?.cancel(), []);
   const content = children || (retained ? last.current : null);
