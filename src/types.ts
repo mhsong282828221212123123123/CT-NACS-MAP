@@ -198,6 +198,7 @@ declare global {
           map: NaverMapInstance;
           title?: string;
           zIndex?: number;
+          clickable?: boolean;
           icon?: {
             content: string | HTMLElement;
             anchor?: unknown;

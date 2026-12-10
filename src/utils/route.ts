@@ -12,7 +12,7 @@ import type {
 import { calcDistanceKm, isTeslaStation } from './geo';
 
 export const ROUTE_OPTION_LABELS = {
-  traoptimal: '추천',
+  traoptimal: '추천 경로',
   trafast: '빠른길',
   tracomfort: '편한길',
   traavoidtoll: '무료 우선',

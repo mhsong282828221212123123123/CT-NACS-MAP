@@ -750,8 +750,7 @@ export function NaverMap({
       zIndex: 41,
     });
     const variants = activeRoute.alternatives ?? [];
-    const labels: NaverMarkerInstance[] = [];
-    const alternatives = variants.map(({ path, option, summary }) => {
+    const alternatives = variants.map(({ path, option }) => {
       const line = new maps.Polyline({
         map,
         path: path.map(([lng, lat]) => new maps.LatLng(lat, lng)),
@@ -763,36 +762,26 @@ export function NaverMap({
         zIndex: 35,
         clickable: true,
       });
-      const select = () => selectRouteOptionRef.current?.(option);
-      maps.Event.addListener(line, 'click', select);
-      if (summary && path.length >= 2) {
-        const index = Object.keys(ROUTE_OPTION_LABELS).indexOf(option);
-        const [lng, lat] = reachableRoutePath(path, 0.26 + index * 0.12).at(-1)!;
-        const title = ROUTE_OPTION_LABELS[option];
-        const label = option === 'traavoidtoll' && summary.tollFare === 0 ? '무료' : title;
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'route-map-label';
-        button.textContent = label;
-        button.setAttribute('aria-label', `${title} 경로 선택`);
-        button.addEventListener('click', event => {
-          event.stopPropagation();
-          select();
-        });
-        const marker = new maps.Marker({
-          map,
-          position: new maps.LatLng(lat, lng),
-          title,
-          zIndex: 100,
-          icon: {
-            content: button,
-            anchor: new maps.Point(0, 26),
-          },
-        });
-        maps.Event.addListener(marker, 'click', select);
-        labels.push(marker);
-      }
+      maps.Event.addListener(line, 'click', () => selectRouteOptionRef.current?.(option));
       return line;
+    });
+
+    const [labelLng, labelLat] = reachableRoutePath(activeRoute.path, 0.5).at(-1)!;
+    const title = ROUTE_OPTION_LABELS[activeRoute.option];
+    const label = document.createElement('span');
+    label.className = 'route-map-label';
+    label.textContent = activeRoute.option === 'traavoidtoll' && activeRoute.summary.tollFare === 0
+      ? '무료'
+      : title;
+    const activeLabel = new maps.Marker({
+      map,
+      position: new maps.LatLng(labelLat, labelLng),
+      clickable: false,
+      zIndex: 100,
+      icon: {
+        content: label,
+        anchor: new maps.Point(-5, 24),
+      },
     });
     routePolylinesRef.current = [...alternatives, outline, innerLine];
 
@@ -845,8 +834,8 @@ export function NaverMap({
     }
 
     return () => {
-      for (const overlay of [...alternatives, ...labels]) maps.Event.clearInstanceListeners(overlay);
-      for (const label of labels) label.setMap(null);
+      for (const line of alternatives) maps.Event.clearInstanceListeners(line);
+      activeLabel.setMap(null);
       for (const line of routePolylinesRef.current) {
         line.setMap(null);
       }

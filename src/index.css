@@ -4472,6 +4472,7 @@ body,
 @media (prefers-reduced-motion: reduce) { .window-fold-body { transition: none; } }
 
 .route-map-label {
+  display: inline-block;
   padding: 3px 7px;
   border: 1px solid #83909c;
   border-radius: 7px;
@@ -4482,5 +4483,5 @@ body,
   font-weight: 700;
   line-height: 1.2;
   white-space: nowrap;
-  cursor: pointer;
+  pointer-events: none;
 }
