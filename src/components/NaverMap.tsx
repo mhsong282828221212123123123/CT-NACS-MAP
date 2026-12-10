@@ -9,10 +9,11 @@ import type {
   NaverMarkerInstance,
   NaverPolylineInstance,
   NacsStationWithDistance,
+  RouteOption,
   RoutePoint,
   RouteRecommendation,
 } from '../types';
-import { reachableRoutePath } from '../utils/route';
+import { reachableRoutePath, ROUTE_OPTION_LABELS } from '../utils/route';
 import { isTeslaStation } from '../utils/geo';
 
 interface NaverMapProps {
@@ -27,6 +28,7 @@ interface NaverMapProps {
   estimatedZeroKm: number | null;
   reachableKm: number | null;
   activeRoute?: ActiveRoute | null;
+  onSelectRouteOption?: (option: RouteOption) => void;
   routeStart?: RoutePoint | null;
   routeGoal?: RoutePoint | null;
   routeWaypoints?: RoutePoint[];
@@ -312,6 +314,7 @@ export function NaverMap({
   estimatedZeroKm,
   reachableKm,
   activeRoute = null,
+  onSelectRouteOption,
   routeStart = null,
   routeGoal = null,
   routeWaypoints = [],
@@ -330,6 +333,8 @@ export function NaverMap({
   const mapRef = useRef<NaverMapInstance | null>(null);
   const stationMarkersRef = useRef<NaverMarkerInstance[]>([]);
   const userMarkerRef = useRef<NaverMarkerInstance | null>(null);
+  const selectRouteOptionRef = useRef(onSelectRouteOption);
+  selectRouteOptionRef.current = onSelectRouteOption;
   const routePolylinesRef = useRef<NaverPolylineInstance[]>([]);
   const routeMarkersRef = useRef<NaverMarkerInstance[]>([]);
   const recMarkersRef = useRef<NaverMarkerInstance[]>([]);
@@ -744,16 +749,51 @@ export function NaverMap({
       strokeLineJoin: 'round',
       zIndex: 41,
     });
-    const alternatives = (activeRoute.alternatives ?? []).map(({ path }) => new maps.Polyline({
-      map,
-      path: path.map(([lng, lat]) => new maps.LatLng(lat, lng)),
-      strokeColor: darkMode ? '#9ca3af' : '#788390',
-      strokeWeight: 5,
-      strokeOpacity: 0.8,
-      strokeLineCap: 'round',
-      strokeLineJoin: 'round',
-      zIndex: 35,
-    }));
+    const variants = activeRoute.alternatives ?? [];
+    const labels: NaverMarkerInstance[] = [];
+    const alternatives = variants.map(({ path, option, summary }) => {
+      const line = new maps.Polyline({
+        map,
+        path: path.map(([lng, lat]) => new maps.LatLng(lat, lng)),
+        strokeColor: darkMode ? '#9ca3af' : '#788390',
+        strokeWeight: 5,
+        strokeOpacity: 0.8,
+        strokeLineCap: 'round',
+        strokeLineJoin: 'round',
+        zIndex: 35,
+        clickable: true,
+      });
+      const select = () => selectRouteOptionRef.current?.(option);
+      maps.Event.addListener(line, 'click', select);
+      if (summary && path.length >= 2) {
+        const index = Object.keys(ROUTE_OPTION_LABELS).indexOf(option);
+        const [lng, lat] = reachableRoutePath(path, 0.26 + index * 0.12).at(-1)!;
+        const title = ROUTE_OPTION_LABELS[option];
+        const label = option === 'traavoidtoll' && summary.tollFare === 0 ? '무료' : title;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'route-map-label';
+        button.textContent = label;
+        button.setAttribute('aria-label', `${title} 경로 선택`);
+        button.addEventListener('click', event => {
+          event.stopPropagation();
+          select();
+        });
+        const marker = new maps.Marker({
+          map,
+          position: new maps.LatLng(lat, lng),
+          title,
+          zIndex: 100,
+          icon: {
+            content: button,
+            anchor: new maps.Point(0, 26),
+          },
+        });
+        maps.Event.addListener(marker, 'click', select);
+        labels.push(marker);
+      }
+      return line;
+    });
     routePolylinesRef.current = [...alternatives, outline, innerLine];
 
     if (showReach) {
@@ -777,18 +817,22 @@ export function NaverMap({
       }
     }
 
-    if (lastFittedRouteRef.current !== activeRoute && typeof map.fitBounds === 'function') {
+    const fitted = lastFittedRouteRef.current;
+    if ((!fitted || fitted.start !== activeRoute.start || fitted.goal !== activeRoute.goal || fitted.waypoints !== activeRoute.waypoints)
+      && typeof map.fitBounds === 'function') {
       lastFittedRouteRef.current = activeRoute;
       if (typeof maps.LatLngBounds === 'function') {
         let minLat = Infinity;
         let maxLat = -Infinity;
         let minLng = Infinity;
         let maxLng = -Infinity;
-        for (const [lng, lat] of activeRoute.path) {
-          if (lat < minLat) minLat = lat;
-          if (lat > maxLat) maxLat = lat;
-          if (lng < minLng) minLng = lng;
-          if (lng > maxLng) maxLng = lng;
+        for (const route of [activeRoute, ...variants]) {
+          for (const [lng, lat] of route.path) {
+            if (lat < minLat) minLat = lat;
+            if (lat > maxLat) maxLat = lat;
+            if (lng < minLng) minLng = lng;
+            if (lng > maxLng) maxLng = lng;
+          }
         }
         if (Number.isFinite(minLat) && Number.isFinite(maxLat)) {
           const bounds = new maps.LatLngBounds(
@@ -801,6 +845,8 @@ export function NaverMap({
     }
 
     return () => {
+      for (const overlay of [...alternatives, ...labels]) maps.Event.clearInstanceListeners(overlay);
+      for (const label of labels) label.setMap(null);
       for (const line of routePolylinesRef.current) {
         line.setMap(null);
       }

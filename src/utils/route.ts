@@ -11,6 +11,14 @@ import type {
 } from '../types';
 import { calcDistanceKm, isTeslaStation } from './geo';
 
+export const ROUTE_OPTION_LABELS = {
+  traoptimal: '추천',
+  trafast: '빠른길',
+  tracomfort: '편한길',
+  traavoidtoll: '무료 우선',
+  traavoidcaronly: '자동차전용도로 회피',
+} satisfies Record<RouteOption, string>;
+
 /** Follow the road geometry up to a fraction of the routed driving distance. */
 export function reachableRoutePath(path: ActiveRoute['path'], fraction: number): ActiveRoute['path'] {
   if (path.length < 2 || !(fraction > 0)) return [];

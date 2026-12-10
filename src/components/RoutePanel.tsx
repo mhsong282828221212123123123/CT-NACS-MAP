@@ -33,6 +33,7 @@ import type {
 import { isMobileDevice } from '../utils/geo';
 import {
   MAX_ROUTE_WAYPOINTS,
+  ROUTE_OPTION_LABELS,
   buildKakaoRouteAppUrl,
   buildNaverRouteAppUrl,
   buildShareableRouteUrl,
@@ -109,15 +110,9 @@ interface SearchCandidate {
   statId?: string;
 }
 
-const ROUTE_OPTION_LABELS: Array<{ id: RouteOption; label: string }> = [
-  { id: 'traoptimal', label: '추천' },
-  { id: 'trafast', label: '빠른길' },
-  { id: 'tracomfort', label: '편한길' },
-  { id: 'traavoidtoll', label: '무료 우선' },
-  { id: 'traavoidcaronly', label: '자동차전용도로 회피' },
-];
+const ROUTE_OPTIONS = Object.keys(ROUTE_OPTION_LABELS) as RouteOption[];
 
-function RouteOptionSelect({ value, onChange }: { value: RouteOption; onChange: (option: RouteOption) => void }) {
+function RouteOptionSelect({ value, onChange, disabled }: { value: RouteOption; disabled: boolean; onChange: (option: RouteOption) => void }) {
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -145,20 +140,20 @@ function RouteOptionSelect({ value, onChange }: { value: RouteOption; onChange: 
 
   return (
     <div>
-      <button type="button" className="route-chip route-option-trigger" ref={trigger}
-        aria-label={`경로 기준: ${ROUTE_OPTION_LABELS.find(item => item.id === value)?.label}`}
+      <button type="button" className="route-chip route-option-trigger" ref={trigger} disabled={disabled}
+        aria-label={`경로 기준: ${ROUTE_OPTION_LABELS[value]}`}
         aria-expanded={open} aria-controls={id} popoverTarget={id}>
-        {ROUTE_OPTION_LABELS.find(item => item.id === value)?.label}<ChevronDown size={14} />
+        {ROUTE_OPTION_LABELS[value]}<ChevronDown size={14} />
       </button>
       <div popover="auto" id={id} ref={menu} className="route-option-menu" role="group" aria-label="경로 기준"
         onBeforeToggle={event => { if (event.newState === 'open') position(); }}
         onToggle={event => setOpen(event.newState === 'open')}>
-        {ROUTE_OPTION_LABELS.map(({ id: option, label }) => (
+        {ROUTE_OPTIONS.map(option => (
           <button type="button" key={option} aria-pressed={value === option} onClick={() => {
             menu.current?.hidePopover();
             trigger.current?.focus();
             if (option !== value) onChange(option);
-          }}>{label}</button>
+          }}>{ROUTE_OPTION_LABELS[option]}</button>
         ))}
       </div>
     </div>
@@ -581,13 +576,14 @@ export function RoutePanel({
       return;
     }
     if (
-      activeRoute !== lastCollapsedRouteRef.current &&
+      activeRoute.path !== lastCollapsedRouteRef.current?.path &&
+      !lastCollapsedRouteRef.current?.alternatives?.some(route => route.path === activeRoute.path) &&
       typeof window !== 'undefined' &&
       window.innerWidth <= 820
     ) {
-      lastCollapsedRouteRef.current = activeRoute;
       setCollapsed(true);
     }
+    lastCollapsedRouteRef.current = activeRoute;
   }, [activeRoute]);
 
   useEffect(() => {
@@ -868,7 +864,7 @@ export function RoutePanel({
             )}
 
             <div className="route-controls-row">
-              <RouteOptionSelect value={routeOption} onChange={onChangeOption} />
+              <RouteOptionSelect value={routeOption} onChange={onChangeOption} disabled={routeLoading} />
 
               <div className="route-action-group">
                 {(startPoint || goalPoint || activeRoute || waypoints.length > 0) && (

@@ -126,17 +126,21 @@ export interface RouteSection {
   name: string;
 }
 
-export interface ActiveRoute {
-  alternatives?: { option: RouteOption; path: [number, number][] }[];
+export interface RouteVariant {
   option: RouteOption;
-  start: RoutePoint;
-  goal: RoutePoint;
-  waypoints: RoutePoint[];
   path: [number, number][];
   sections?: RouteSection[];
   controlledRanges?: [number, number][];
   summary: RouteSummary;
 }
+
+export interface ActiveRoute extends RouteVariant {
+  start: RoutePoint;
+  goal: RoutePoint;
+  waypoints: RoutePoint[];
+  alternatives?: RouteVariant[];
+}
+
 
 export type MapPickTarget = 'start' | 'goal' | null;
 
@@ -195,7 +199,7 @@ declare global {
           title?: string;
           zIndex?: number;
           icon?: {
-            content: string;
+            content: string | HTMLElement;
             anchor?: unknown;
           };
         }) => NaverMarkerInstance;
@@ -204,6 +208,7 @@ declare global {
           path: unknown[];
           strokeColor?: string;
           strokeWeight?: number;
+          clickable?: boolean;
           strokeOpacity?: number;
           strokeLineCap?: string;
           strokeLineJoin?: string;

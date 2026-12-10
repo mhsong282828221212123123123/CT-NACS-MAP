@@ -1554,12 +1554,27 @@ function App() {
 
   const handleChangeRouteOption = useCallback(
     (nextOption: RouteOption) => {
+      if (routeLoading || nextOption === routeOption) return;
       setRouteOption(nextOption);
+      if (activeRoute?.start === routeStart && activeRoute?.goal === routeGoal &&
+        activeRoute.waypoints.length === routeWaypoints.length &&
+        activeRoute.waypoints.every((point, index) => point === routeWaypoints[index])) {
+        const { alternatives = [], start, goal, waypoints, ...previous } = activeRoute;
+        const next = alternatives.find(route => route.option === nextOption && route.summary);
+        if (next) {
+          setActiveRoute({
+            ...next, start, goal, waypoints,
+            alternatives: [...alternatives.filter(route => route !== next), previous],
+          });
+          setRouteError(null);
+          return;
+        }
+      }
       if (routeStart && routeGoal) {
         void requestRoute(routeStart, routeGoal, routeWaypoints, nextOption);
       }
     },
-    [routeStart, routeGoal, routeWaypoints, requestRoute],
+    [activeRoute, routeLoading, routeOption, routeStart, routeGoal, routeWaypoints, requestRoute],
   );
 
   const handleClearRoute = useCallback(() => {
@@ -2294,6 +2309,7 @@ function App() {
             estimatedZeroKm={rangeAdvice?.active ? rangeAdvice.estRangeKm : null}
             reachableKm={rangeAdvice?.active ? rangeAdvice.reachableKm : null}
             activeRoute={activeRoute}
+            onSelectRouteOption={routeLoading ? undefined : handleChangeRouteOption}
             routeStart={routeModeOpen ? routeStart : null}
             routeGoal={routeModeOpen ? routeGoal : null}
             routeWaypoints={routeModeOpen ? routeWaypoints : []}

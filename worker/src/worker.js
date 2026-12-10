@@ -1221,6 +1221,117 @@ function routeSharePreview(request, url) {
   return routeShareHtmlResponse(request, mapUrl, start, goal, stops.length, share.href, isHead);
 }
 
+function normalizeRouteCandidate(candidate, option) {
+  if (!Array.isArray(candidate?.path) || candidate.path.length < 2) return null;
+  const rawSummary = candidate.summary ?? {};
+  const path = [];
+  const indexMap = [];
+  for (let i = 0; i < candidate.path.length; i++) {
+    const pt = candidate.path[i];
+    if (!Array.isArray(pt) || pt.length < 2) {
+      indexMap.push(-1);
+      continue;
+    }
+    const lng = Number(pt[0]);
+    const lat = Number(pt[1]);
+    if (!Number.isFinite(lng) || !Number.isFinite(lat)) {
+      indexMap.push(-1);
+      continue;
+    }
+    indexMap.push(path.length);
+    path.push([Number(lng.toFixed(5)), Number(lat.toFixed(5))]);
+  }
+
+  const sections = [];
+  if (Array.isArray(candidate.section)) {
+    for (const sec of candidate.section) {
+      const rawStart = Number(sec?.pointIndex);
+      const rawCount = Number(sec?.pointCount);
+      const name = normalizeText(sec?.name);
+      if (
+        !Number.isInteger(rawStart) ||
+        !Number.isInteger(rawCount) ||
+        rawCount <= 0 ||
+        !name
+      ) {
+        continue;
+      }
+      const clampedStart = Math.max(0, Math.min(rawStart, indexMap.length - 1));
+      const clampedEnd = Math.max(
+        clampedStart,
+        Math.min(rawStart + rawCount - 1, indexMap.length - 1),
+      );
+      const mappedStart = indexMap[clampedStart];
+      const mappedEnd = indexMap[clampedEnd];
+      if (mappedStart >= 0 && mappedEnd >= mappedStart) {
+        sections.push({
+          pointIndex: mappedStart,
+          pointCount: mappedEnd - mappedStart + 1,
+          name,
+        });
+      }
+    }
+  }
+
+  const rawControlled = [];
+  for (const sec of sections) {
+    if (CONTROLLED_ACCESS_ROAD_RE.test(sec.name)) {
+      rawControlled.push([sec.pointIndex, sec.pointIndex + sec.pointCount - 1]);
+    }
+  }
+
+  if (Array.isArray(candidate.guide) && path.length > 0) {
+    let enterIdx = -1;
+    for (const g of candidate.guide) {
+      const rawIdx = Number(g?.pointIndex);
+      if (!Number.isInteger(rawIdx) || indexMap.length === 0) continue;
+      const clamped = Math.max(0, Math.min(rawIdx, indexMap.length - 1));
+      const mappedIdx = indexMap[clamped];
+      if (mappedIdx < 0) continue;
+
+      const gType = Number(g?.type);
+      const instr = normalizeText(g?.instructions);
+      const isEnter =
+        HIGHWAY_ENTER_GUIDE_TYPES.has(gType) ||
+        (HIGHWAY_ENTER_INSTR_RE.test(instr) && !/출구|진출/i.test(instr));
+      const isExit =
+        !isEnter &&
+        (HIGHWAY_EXIT_GUIDE_TYPES.has(gType) ||
+          (HIGHWAY_EXIT_INSTR_RE.test(instr) && !/진입|분기점|JC/i.test(instr)));
+
+      if (isEnter) {
+        if (enterIdx < 0) {
+          enterIdx = mappedIdx;
+        }
+      } else if (isExit) {
+        if (enterIdx >= 0 && mappedIdx >= enterIdx) {
+          rawControlled.push([enterIdx, mappedIdx]);
+        }
+        enterIdx = -1;
+      }
+    }
+    if (enterIdx >= 0) {
+      rawControlled.push([enterIdx, path.length - 1]);
+    }
+  }
+
+  const controlledRanges = mergeRanges(rawControlled);
+
+  if (path.length < 2) return null;
+  return {
+    option,
+    summary: {
+      distance: Number(rawSummary.distance ?? 0),
+      duration: Number(rawSummary.duration ?? 0),
+      tollFare: Number(rawSummary.tollFare ?? 0),
+      bbox: Array.isArray(rawSummary.bbox) ? rawSummary.bbox : undefined,
+    },
+    path,
+    sections,
+    controlledRanges,
+  };
+}
+
 export default {
   async fetch(request, env, ctx) {
     if (request.method === 'OPTIONS') {
@@ -1336,7 +1447,7 @@ export default {
         }
 
         return fetchJsonFromCacheOrOrigin(
-          `https://cache.ct-nacs-status.local/v3/route?${cacheParams.toString()}`,
+          `https://cache.ct-nacs-status.local/v4/route?${cacheParams.toString()}`,
           ROUTE_CACHE_TTL_SECONDS,
           request,
           env,
@@ -1387,9 +1498,9 @@ export default {
               };
             }
 
-            const candidate =
-              data.route?.[rawOption]?.[0];
-            if (!candidate || !Array.isArray(candidate.path) || candidate.path.length < 2) {
+            const routes = { ...data.route, ...(extra?.data?.code === 0 ? extra.data.route : {}) };
+            const selected = normalizeRouteCandidate(routes[rawOption]?.[0], rawOption);
+            if (!selected) {
               return {
                 ok: false,
                 status: 404,
@@ -1397,128 +1508,10 @@ export default {
               };
             }
 
-            const alternatives = [];
-            if (compare) {
-              const routes = { ...data.route, ...(extra?.data?.code === 0 ? extra.data.route : {}) };
-              for (const option of others) {
-                const points = routes[option]?.[0]?.path;
-                if (!Array.isArray(points) || points.length < 2) continue;
-                if (!points.every(pt => Array.isArray(pt) && Number.isFinite(pt[0]) && Number.isFinite(pt[1]))) continue;
-                alternatives.push({ option, path: points.map(([lng, lat]) => [Number(lng.toFixed(5)), Number(lat.toFixed(5))]) });
-              }
-            }
-
-            const rawSummary = candidate.summary ?? {};
-            const path = [];
-            const indexMap = [];
-            for (let i = 0; i < candidate.path.length; i++) {
-              const pt = candidate.path[i];
-              if (!Array.isArray(pt) || pt.length < 2) {
-                indexMap.push(-1);
-                continue;
-              }
-              const lng = Number(pt[0]);
-              const lat = Number(pt[1]);
-              if (!Number.isFinite(lng) || !Number.isFinite(lat)) {
-                indexMap.push(-1);
-                continue;
-              }
-              indexMap.push(path.length);
-              path.push([Number(lng.toFixed(5)), Number(lat.toFixed(5))]);
-            }
-
-            const sections = [];
-            if (Array.isArray(candidate.section)) {
-              for (const sec of candidate.section) {
-                const rawStart = Number(sec?.pointIndex);
-                const rawCount = Number(sec?.pointCount);
-                const name = normalizeText(sec?.name);
-                if (
-                  !Number.isInteger(rawStart) ||
-                  !Number.isInteger(rawCount) ||
-                  rawCount <= 0 ||
-                  !name
-                ) {
-                  continue;
-                }
-                const clampedStart = Math.max(0, Math.min(rawStart, indexMap.length - 1));
-                const clampedEnd = Math.max(
-                  clampedStart,
-                  Math.min(rawStart + rawCount - 1, indexMap.length - 1),
-                );
-                const mappedStart = indexMap[clampedStart];
-                const mappedEnd = indexMap[clampedEnd];
-                if (mappedStart >= 0 && mappedEnd >= mappedStart) {
-                  sections.push({
-                    pointIndex: mappedStart,
-                    pointCount: mappedEnd - mappedStart + 1,
-                    name,
-                  });
-                }
-              }
-            }
-
-            const rawControlled = [];
-            for (const sec of sections) {
-              if (CONTROLLED_ACCESS_ROAD_RE.test(sec.name)) {
-                rawControlled.push([sec.pointIndex, sec.pointIndex + sec.pointCount - 1]);
-              }
-            }
-
-            if (Array.isArray(candidate.guide) && path.length > 0) {
-              let enterIdx = -1;
-              for (const g of candidate.guide) {
-                const rawIdx = Number(g?.pointIndex);
-                if (!Number.isInteger(rawIdx) || indexMap.length === 0) continue;
-                const clamped = Math.max(0, Math.min(rawIdx, indexMap.length - 1));
-                const mappedIdx = indexMap[clamped];
-                if (mappedIdx < 0) continue;
-
-                const gType = Number(g?.type);
-                const instr = normalizeText(g?.instructions);
-                const isEnter =
-                  HIGHWAY_ENTER_GUIDE_TYPES.has(gType) ||
-                  (HIGHWAY_ENTER_INSTR_RE.test(instr) && !/출구|진출/i.test(instr));
-                const isExit =
-                  !isEnter &&
-                  (HIGHWAY_EXIT_GUIDE_TYPES.has(gType) ||
-                    (HIGHWAY_EXIT_INSTR_RE.test(instr) && !/진입|분기점|JC/i.test(instr)));
-
-                if (isEnter) {
-                  if (enterIdx < 0) {
-                    enterIdx = mappedIdx;
-                  }
-                } else if (isExit) {
-                  if (enterIdx >= 0 && mappedIdx >= enterIdx) {
-                    rawControlled.push([enterIdx, mappedIdx]);
-                  }
-                  enterIdx = -1;
-                }
-              }
-              if (enterIdx >= 0) {
-                rawControlled.push([enterIdx, path.length - 1]);
-              }
-            }
-
-            const controlledRanges = mergeRanges(rawControlled);
-
-            return {
-              ok: true,
-              payload: {
-                ok: true,
-                option: rawOption,
-                ...(compare ? { alternatives } : {}),
-                summary: {
-                  distance: Number(rawSummary.distance ?? 0),
-                  duration: Number(rawSummary.duration ?? 0),
-                  tollFare: Number(rawSummary.tollFare ?? 0),
-                  bbox: Array.isArray(rawSummary.bbox) ? rawSummary.bbox : undefined,
-                },
-                path,
-                sections,
-                controlledRanges,
-              },
-            };
+            const alternatives = compare
+              ? others.map(option => normalizeRouteCandidate(routes[option]?.[0], option)).filter(Boolean)
+              : undefined;
+            return { ok: true, payload: { ok: true, ...selected, alternatives } };
           },
         );
       }
