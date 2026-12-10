@@ -1,3 +1,4 @@
+import { FoldBody, FoldButton, useWindowFold } from './WindowFold';
 import { Presence } from './Presence';
 import { useEffect, useState } from 'react';
 import {
@@ -64,6 +65,7 @@ export function StationDetail({
   const distanceLabel = formatDistance(station.distanceKm);
   const isTesla = isTeslaStation(station);
   const showMobileShare = isMobileDevice();
+  const windowFold = useWindowFold();
   const [showMoreApps, setShowMoreApps] = useState(false);
   const [shareFeedback, setShareFeedback] = useState<string | null>(null);
 
@@ -114,7 +116,7 @@ export function StationDetail({
   };
 
   return (
-    <section className="detail-sheet" aria-label="충전소 상세 정보">
+    <section className="detail-sheet" data-folded={windowFold.folded} aria-label="충전소 상세 정보">
       <div className="detail-header">
         <div className="detail-title-group">
           <div className="detail-badges">
@@ -145,6 +147,7 @@ export function StationDetail({
             {station.statNm}
           </h2>
         </div>
+        <FoldButton fold={windowFold} title="충전소 상세 정보" />
         <button
           type="button"
           className="icon-close-btn"
@@ -155,229 +158,231 @@ export function StationDetail({
         </button>
       </div>
 
-      <div className="detail-summary-row">
-        {station.hasLiveStatus === false ? (
-          <span className="status-pill sc">총 {station.totalCount}기 · 실시간 미제공</span>
-        ) : (
-          <span className={station.availableCount > 0 ? 'status-pill available' : 'status-pill busy'}>
-            충전대기 {station.availableCount} / {station.totalCount}기
-          </span>
-        )}
-        {distanceLabel && <span className="distance-pill">{distanceLabel}</span>}
-        {station.routeProgressKm != null && station.routeOffsetKm != null && (
-          <span className="route-station-pill">
-            출발 후 {formatDistance(station.routeProgressKm)} · 경로에서{' '}
-            {formatDistance(station.routeOffsetKm)}
-          </span>
-        )}
-        <span className="operator-name">{station.busiNm}</span>
-      </div>
+      <FoldBody fold={windowFold}>
+        <div className="detail-summary-row">
+          {station.hasLiveStatus === false ? (
+            <span className="status-pill sc">총 {station.totalCount}기 · 실시간 미제공</span>
+          ) : (
+            <span className={station.availableCount > 0 ? 'status-pill available' : 'status-pill busy'}>
+              충전대기 {station.availableCount} / {station.totalCount}기
+            </span>
+          )}
+          {distanceLabel && <span className="distance-pill">{distanceLabel}</span>}
+          {station.routeProgressKm != null && station.routeOffsetKm != null && (
+            <span className="route-station-pill">
+              출발 후 {formatDistance(station.routeProgressKm)} · 경로에서{' '}
+              {formatDistance(station.routeOffsetKm)}
+            </span>
+          )}
+          <span className="operator-name">{station.busiNm}</span>
+        </div>
 
-      <div className="detail-info-list">
-        <div className="detail-info-item">
-          <MapPin size={15} />
-          <div>
-            <div>{station.addr || '주소 정보 없음'}</div>
-            {(station.addrDetail || station.floorLabel || station.location) && (
-              <div className="detail-subtext">
-                {Array.from(
-                  new Set(
-                    [station.addrDetail, station.floorLabel, station.location].filter(Boolean),
-                  ),
-                ).join(' · ')}
-              </div>
+        <div className="detail-info-list">
+          <div className="detail-info-item">
+            <MapPin size={15} />
+            <div>
+              <div>{station.addr || '주소 정보 없음'}</div>
+              {(station.addrDetail || station.floorLabel || station.location) && (
+                <div className="detail-subtext">
+                  {Array.from(
+                    new Set(
+                      [station.addrDetail, station.floorLabel, station.location].filter(Boolean),
+                    ),
+                  ).join(' · ')}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="detail-info-item">
+            <Clock size={15} />
+            <span>
+              {station.useTime || '이용시간 정보 없음'} ·{' '}
+              {station.parkingFree === 'Y'
+                ? '무료주차'
+                : station.parkingFree === 'N'
+                  ? '주차요금 별도/확인필요'
+                  : '주차요금 현장확인'}{' '}
+              ·{' '}
+              {station.limitYn === 'Y'
+                ? `이용제한(${station.limitDetail || '상세확인'})`
+                : '외부인 개방'}
+            </span>
+          </div>
+
+          {station.busiCall && (
+            <div className="detail-info-item">
+              <Phone size={15} />
+              <a href={`tel:${station.busiCall}`}>{station.busiCall}</a>
+            </div>
+          )}
+        </div>
+
+        {routeModeOpen && (onToggleWaypoint || onSetAsGoal) && (
+          <div className="route-detail-actions">
+            {onToggleWaypoint && (
+              <button
+                type="button"
+                className={`route-detail-btn ${isWaypoint ? 'is-active' : ''}`}
+                data-range-warning={!isWaypoint && canAddWaypoint ? waypointRangeWarning : undefined}
+                disabled={!isWaypoint && !canAddWaypoint}
+                onClick={() => onToggleWaypoint(station)}
+              >
+                {isWaypoint
+                  ? '경유지 제거'
+                  : canAddWaypoint
+                    ? '이 충전소 경유하기'
+                    : '경유지 최대 3개'}
+              </button>
+            )}
+            {onSetAsGoal && (
+              <button
+                type="button"
+                className="route-detail-btn"
+                onClick={() => onSetAsGoal(station)}
+              >
+                도착지로 설정
+              </button>
             )}
           </div>
-        </div>
-
-        <div className="detail-info-item">
-          <Clock size={15} />
-          <span>
-            {station.useTime || '이용시간 정보 없음'} ·{' '}
-            {station.parkingFree === 'Y'
-              ? '무료주차'
-              : station.parkingFree === 'N'
-                ? '주차요금 별도/확인필요'
-                : '주차요금 현장확인'}{' '}
-            ·{' '}
-            {station.limitYn === 'Y'
-              ? `이용제한(${station.limitDetail || '상세확인'})`
-              : '외부인 개방'}
-          </span>
-        </div>
-
-        {station.busiCall && (
-          <div className="detail-info-item">
-            <Phone size={15} />
-            <a href={`tel:${station.busiCall}`}>{station.busiCall}</a>
-          </div>
         )}
-      </div>
 
-      {routeModeOpen && (onToggleWaypoint || onSetAsGoal) && (
-        <div className="route-detail-actions">
-          {onToggleWaypoint && (
-            <button
-              type="button"
-              className={`route-detail-btn ${isWaypoint ? 'is-active' : ''}`}
-              data-range-warning={!isWaypoint && canAddWaypoint ? waypointRangeWarning : undefined}
-              disabled={!isWaypoint && !canAddWaypoint}
-              onClick={() => onToggleWaypoint(station)}
-            >
-              {isWaypoint
-                ? '경유지 제거'
-                : canAddWaypoint
-                  ? '이 충전소 경유하기'
-                  : '경유지 최대 3개'}
-            </button>
-          )}
-          {onSetAsGoal && (
-            <button
-              type="button"
-              className="route-detail-btn"
-              onClick={() => onSetAsGoal(station)}
-            >
-              도착지로 설정
-            </button>
-          )}
-        </div>
-      )}
-
-      {showMobileShare && (
-        <div className="mobile-share-box">
-          <div className="mobile-share-row">
-            <button
-              type="button"
-              className="share-primary-btn"
-              onClick={() => void handleMobileShare()}
-            >
-              <Share2 size={15} /> 위치 공유
-            </button>
-            <button
-              type="button"
-              className="share-more-btn"
-              onClick={() => setShowMoreApps((prev) => !prev)}
-              aria-expanded={showMoreApps}
-            >
-              더보기 {showMoreApps ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
-            </button>
-          </div>
-
-          <Presence>{shareFeedback && <div className="share-feedback">{shareFeedback}</div>}</Presence>
-
-          <Presence fold>{showMoreApps && (
-            <div className="share-more-grid">
-              <a
-                className="nav-btn nav-naver"
-                href={buildNaverMapUrl(station)}
-                target="_blank"
-                rel="noreferrer"
+        {showMobileShare && (
+          <div className="mobile-share-box">
+            <div className="mobile-share-row">
+              <button
+                type="button"
+                className="share-primary-btn"
+                onClick={() => void handleMobileShare()}
               >
-                <Navigation size={14} /> 네이버지도
-              </a>
-              <a
-                className="nav-btn nav-kakao"
-                href={buildKakaoMapUrl(station)}
-                target="_blank"
-                rel="noreferrer"
+                <Share2 size={15} /> 위치 공유
+              </button>
+              <button
+                type="button"
+                className="share-more-btn"
+                onClick={() => setShowMoreApps((prev) => !prev)}
+                aria-expanded={showMoreApps}
               >
-                <Navigation size={14} /> 카카오맵
-              </a>
-              <a className="nav-btn nav-tmap" href={buildTmapUrl(station)}>
-                <Navigation size={14} /> 티맵
-              </a>
-              <a
-                className="nav-btn nav-google"
-                href={buildGoogleMapsUrl(station)}
-                target="_blank"
-                rel="noreferrer"
-              >
-                <Navigation size={14} /> 구글지도
-              </a>
+                더보기 {showMoreApps ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+              </button>
             </div>
-          )}</Presence>
-        </div>
-      )}
 
-      <div className="charger-list-section">
-        <div className="charger-list-title">
-          <span className="charger-list-title-left">
-            <PlugZap size={14} />
-            <span>
-              {station.hasLiveStatus === false
-                ? `충전소 구성 (총 ${station.totalCount}기)`
-                : `NACS 충전기 현황 (${station.chargers.length}기)`}
-            </span>
-          </span>
-          {station.hasLiveStatus !== false &&
-            (liveChecking ? (
-              <span className="charger-sync-time live-checking">실시간 확인중...</span>
-            ) : (
-              pollLabel && (
-                <span
-                  className={`charger-sync-time ${
-                    liveCheckedAt ? 'live' : isStale ? 'stale' : ''
-                  }`}
+            <Presence>{shareFeedback && <div className="share-feedback">{shareFeedback}</div>}</Presence>
+
+            <Presence fold>{showMoreApps && (
+              <div className="share-more-grid">
+                <a
+                  className="nav-btn nav-naver"
+                  href={buildNaverMapUrl(station)}
+                  target="_blank"
+                  rel="noreferrer"
                 >
-                  {liveCheckedAt ? '실시간' : '조회'} {pollLabel}
-                  {!liveCheckedAt && isStale ? ' (지연)' : ''}
-                </span>
-              )
-            ))}
-        </div>
-        {station.hasLiveStatus === false ? (
-          <div className="sc-info-note">
-            {station.stallSummary && <div className="sc-stall-summary">{station.stallSummary}</div>}
-            <p>
-              출처: supercharge.info · 실시간 빈자리 및 요금은 Tesla 앱에서 확인해 주세요.
-            </p>
-          </div>
-        ) : (
-          <div className="charger-grid">
-            {station.chargers.map((charger) => {
-              const meta = getChargerStatusMeta(charger.stat);
-              const formattedNow = formatStatUpdDt(charger.nowTsdt ?? '');
-              const formattedEnd = formatStatUpdDt(charger.lastTedt ?? '');
-              const formattedUpd = formatStatUpdDt(charger.statUpdDt ?? '');
-              const updTs = parseKstYmdhms(charger.statUpdDt ?? '');
-              const endTs = parseKstYmdhms(charger.lastTedt ?? '');
-              const nowTs = parseKstYmdhms(charger.nowTsdt ?? '');
-              const maxDriftMs = 30 * 60 * 1000;
-
-              let eventLabel = '';
-              if (
-                charger.stat === '3' &&
-                formattedNow &&
-                (!Number.isFinite(updTs) || !Number.isFinite(nowTs) || updTs - nowTs <= maxDriftMs)
-              ) {
-                eventLabel = `충전 시작 ${formattedNow}`;
-              } else if (
-                charger.stat === '2' &&
-                formattedEnd &&
-                (!Number.isFinite(updTs) || !Number.isFinite(endTs) || updTs - endTs <= maxDriftMs)
-              ) {
-                eventLabel = `최근 종료 ${formattedEnd}`;
-              } else if (formattedUpd) {
-                eventLabel = `상태변경 ${formattedUpd}`;
-              }
-
-              return (
-                <div key={charger.chgerId} className={`charger-item tone-${meta.tone}`}>
-                  <div className="charger-item-top">
-                    <span className="charger-id">#{charger.chgerId}</span>
-                    <span className={`charger-status tone-${meta.tone}`}>{meta.label}</span>
-                  </div>
-                  <div className="charger-item-meta">
-                    <span>{getChargerTypeLabel(charger.chgerType)}</span>
-                    {charger.output > 0 && <span>{charger.output}kW</span>}
-                  </div>
-                  {eventLabel && <div className="charger-updated">{eventLabel}</div>}
-                </div>
-              );
-            })}
+                  <Navigation size={14} /> 네이버지도
+                </a>
+                <a
+                  className="nav-btn nav-kakao"
+                  href={buildKakaoMapUrl(station)}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <Navigation size={14} /> 카카오맵
+                </a>
+                <a className="nav-btn nav-tmap" href={buildTmapUrl(station)}>
+                  <Navigation size={14} /> 티맵
+                </a>
+                <a
+                  className="nav-btn nav-google"
+                  href={buildGoogleMapsUrl(station)}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <Navigation size={14} /> 구글지도
+                </a>
+              </div>
+            )}</Presence>
           </div>
         )}
-      </div>
+
+        <div className="charger-list-section">
+          <div className="charger-list-title">
+            <span className="charger-list-title-left">
+              <PlugZap size={14} />
+              <span>
+                {station.hasLiveStatus === false
+                  ? `충전소 구성 (총 ${station.totalCount}기)`
+                  : `NACS 충전기 현황 (${station.chargers.length}기)`}
+              </span>
+            </span>
+            {station.hasLiveStatus !== false &&
+              (liveChecking ? (
+                <span className="charger-sync-time live-checking">실시간 확인중...</span>
+              ) : (
+                pollLabel && (
+                  <span
+                    className={`charger-sync-time ${
+                      liveCheckedAt ? 'live' : isStale ? 'stale' : ''
+                    }`}
+                  >
+                    {liveCheckedAt ? '실시간' : '조회'} {pollLabel}
+                    {!liveCheckedAt && isStale ? ' (지연)' : ''}
+                  </span>
+                )
+              ))}
+          </div>
+          {station.hasLiveStatus === false ? (
+            <div className="sc-info-note">
+              {station.stallSummary && <div className="sc-stall-summary">{station.stallSummary}</div>}
+              <p>
+                출처: supercharge.info · 실시간 빈자리 및 요금은 Tesla 앱에서 확인해 주세요.
+              </p>
+            </div>
+          ) : (
+            <div className="charger-grid">
+              {station.chargers.map((charger) => {
+                const meta = getChargerStatusMeta(charger.stat);
+                const formattedNow = formatStatUpdDt(charger.nowTsdt ?? '');
+                const formattedEnd = formatStatUpdDt(charger.lastTedt ?? '');
+                const formattedUpd = formatStatUpdDt(charger.statUpdDt ?? '');
+                const updTs = parseKstYmdhms(charger.statUpdDt ?? '');
+                const endTs = parseKstYmdhms(charger.lastTedt ?? '');
+                const nowTs = parseKstYmdhms(charger.nowTsdt ?? '');
+                const maxDriftMs = 30 * 60 * 1000;
+
+                let eventLabel = '';
+                if (
+                  charger.stat === '3' &&
+                  formattedNow &&
+                  (!Number.isFinite(updTs) || !Number.isFinite(nowTs) || updTs - nowTs <= maxDriftMs)
+                ) {
+                  eventLabel = `충전 시작 ${formattedNow}`;
+                } else if (
+                  charger.stat === '2' &&
+                  formattedEnd &&
+                  (!Number.isFinite(updTs) || !Number.isFinite(endTs) || updTs - endTs <= maxDriftMs)
+                ) {
+                  eventLabel = `최근 종료 ${formattedEnd}`;
+                } else if (formattedUpd) {
+                  eventLabel = `상태변경 ${formattedUpd}`;
+                }
+
+                return (
+                  <div key={charger.chgerId} className={`charger-item tone-${meta.tone}`}>
+                    <div className="charger-item-top">
+                      <span className="charger-id">#{charger.chgerId}</span>
+                      <span className={`charger-status tone-${meta.tone}`}>{meta.label}</span>
+                    </div>
+                    <div className="charger-item-meta">
+                      <span>{getChargerTypeLabel(charger.chgerType)}</span>
+                      {charger.output > 0 && <span>{charger.output}kW</span>}
+                    </div>
+                    {eventLabel && <div className="charger-updated">{eventLabel}</div>}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </FoldBody>
     </section>
   );
 }

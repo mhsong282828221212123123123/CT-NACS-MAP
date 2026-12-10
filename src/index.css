@@ -4151,8 +4151,7 @@ body,
   .explorer-reopen { display: inline-flex; position: absolute; top: 24px; left: 24px; z-index: 12; }
 }
 @media (max-width: 820px) {
-  .explorer-ui .mobile-view-toggle, .explorer-ui .route-toggle-btn,
-  .explorer-ui .explorer-fold { display: none; }
+  .explorer-ui .mobile-view-toggle, .explorer-ui .route-toggle-btn { display: none; }
   .explorer-ui .top-bar {
     flex-flow: row wrap;
     align-items: center;
@@ -4445,3 +4444,29 @@ body,
 }
 .route-option-menu:not(:popover-open) { pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .route-option-menu { transition: none; } }
+
+.window-fold-body {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 200ms ease-in-out;
+}
+.window-fold-body[data-folded="true"] { grid-template-rows: 0fr; }
+.window-fold-clip { min-height: 0; overflow: clip; }
+.window-fold-button { flex-shrink: 0; margin-inline-start: auto; white-space: nowrap; }
+.detail-sheet[data-folded="true"] .detail-badges { display: none; }
+.detail-sheet[data-folded="true"] .detail-title-group h2 {
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.detail-title-group { min-width: 0; }
+.disclaimer-modal-backdrop[data-minimized="true"] {
+  inset: auto 8px calc(72px + env(safe-area-inset-bottom)) auto;
+  max-width: calc(100% - 16px);
+  padding: 0;
+  background: transparent;
+}
+.disclaimer-modal-backdrop[data-minimized="true"] .disclaimer-modal { padding: 10px 12px; }
+.disclaimer-modal-backdrop[data-minimized="true"] .disclaimer-modal-header { margin: 0; }
+.consent-banner:has(.consent-fold-header) { flex-direction: column; align-items: stretch; }
+.consent-fold-header { display: flex; align-items: center; gap: 8px; }
+.consent-banner .consent-actions { margin-top: 6px; }
+@media (prefers-reduced-motion: reduce) { .window-fold-body { transition: none; } }

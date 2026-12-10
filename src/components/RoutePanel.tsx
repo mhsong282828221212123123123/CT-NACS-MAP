@@ -1,3 +1,4 @@
+import { FoldBody, FoldButton, useWindowFold } from './WindowFold';
 import { Presence } from './Presence';
 import type { CSSProperties } from 'react';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -498,6 +499,7 @@ export function RoutePanel({
   onClose,
 }: RoutePanelProps) {
   const [collapsed, setCollapsed] = useState(false);
+  const windowFold = useWindowFold();
   const [shareDialOpen, setShareDialOpen] = useState(false);
   const shareDialId = useId();
   const shareDialButtonRef = useRef<HTMLButtonElement>(null);
@@ -758,7 +760,7 @@ export function RoutePanel({
           <span>경로상 충전소 찾기</span>
         </div>
         <div className="route-panel-header-actions">
-          {activeRoute && (
+          {activeRoute && !windowFold.folded && (
             <button
               type="button"
               className="route-header-chip"
@@ -770,11 +772,12 @@ export function RoutePanel({
                 </>
               ) : (
                 <>
-                  <ChevronUp size={13} /> 접기
+                  <ChevronUp size={13} /> 편집 접기
                 </>
               )}
             </button>
           )}
+          <FoldButton fold={windowFold} title="경로상 충전소 찾기" />
           <button
             type="button"
             className="route-header-close"
@@ -787,357 +790,359 @@ export function RoutePanel({
         </div>
       </div>
 
-      <Presence fold>{!collapsed && (
-        <div className="route-panel-body">
-          <div className="route-points-stack">
-            <PointField
-              role="start"
-              badgeLabel="출발"
-              placeholder="출발 장소명, 주소, 충전소 또는 지도 찍기"
-              point={startPoint}
-              isPicking={pickTarget === 'start'}
-              canUseMyLocation={Boolean(userLocation)}
-              stations={stations}
-              apiBase={apiBase}
-              onSelectPoint={(pt) => {
-                onChangeStart(pt);
-                if (pickTarget === 'start') onSetPickTarget(null);
-              }}
-              onUseMyLocation={() => {
-                if (!userLocation) return;
-                onChangeStart({
-                  lat: userLocation.lat,
-                  lng: userLocation.lng,
-                  label: '내 현재 위치',
-                });
-                if (pickTarget === 'start') onSetPickTarget(null);
-              }}
-              onTogglePick={() => onSetPickTarget(pickTarget === 'start' ? null : 'start')}
-            />
+      <FoldBody fold={windowFold}>
+        <Presence fold>{!collapsed && (
+          <div className="route-panel-body">
+            <div className="route-points-stack">
+              <PointField
+                role="start"
+                badgeLabel="출발"
+                placeholder="출발 장소명, 주소, 충전소 또는 지도 찍기"
+                point={startPoint}
+                isPicking={pickTarget === 'start'}
+                canUseMyLocation={Boolean(userLocation)}
+                stations={stations}
+                apiBase={apiBase}
+                onSelectPoint={(pt) => {
+                  onChangeStart(pt);
+                  if (pickTarget === 'start') onSetPickTarget(null);
+                }}
+                onUseMyLocation={() => {
+                  if (!userLocation) return;
+                  onChangeStart({
+                    lat: userLocation.lat,
+                    lng: userLocation.lng,
+                    label: '내 현재 위치',
+                  });
+                  if (pickTarget === 'start') onSetPickTarget(null);
+                }}
+                onTogglePick={() => onSetPickTarget(pickTarget === 'start' ? null : 'start')}
+              />
 
-            <div className="route-swap-row">
-              <button
-                type="button"
-                className="route-swap-btn"
-                onClick={onSwapPoints}
-                disabled={!startPoint && !goalPoint}
-                title="출발지/도착지 바꾸기"
-              >
-                <ArrowUpDown size={12} /> 출발 ↔ 도착 바꾸기
-              </button>
-            </div>
-
-            <PointField
-              role="goal"
-              badgeLabel="도착"
-              placeholder="도착 장소명, 주소, 충전소 또는 지도 찍기"
-              point={goalPoint}
-              isPicking={pickTarget === 'goal'}
-              canUseMyLocation={false}
-              stations={stations}
-              apiBase={apiBase}
-              onSelectPoint={(pt) => {
-                onChangeGoal(pt);
-                if (pickTarget === 'goal') onSetPickTarget(null);
-              }}
-              onTogglePick={() => onSetPickTarget(pickTarget === 'goal' ? null : 'goal')}
-            />
-          </div>
-
-          {!activeRoute && waypoints.length > 0 && (
-            <div className="route-waypoints-row">
-              {waypoints.map((wp, idx) => (
-                <span key={`${wp.statId ?? wp.label}-${idx}`} className="route-waypoint-chip">
-                  <span>
-                    경유{idx + 1}: {wp.label}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => onRemoveWaypoint(idx)}
-                    aria-label={`경유 ${idx + 1} 삭제`}
-                  >
-                    <X size={12} />
-                  </button>
-                </span>
-              ))}
-            </div>
-          )}
-
-          <div className="route-controls-row">
-            <RouteOptionSelect value={routeOption} onChange={onChangeOption} />
-
-            <div className="route-action-group">
-              {(startPoint || goalPoint || activeRoute || waypoints.length > 0) && (
+              <div className="route-swap-row">
                 <button
                   type="button"
-                  className="route-reset-btn"
-                  onClick={onClearRoute}
-                  title="경로 초기화"
+                  className="route-swap-btn"
+                  onClick={onSwapPoints}
+                  disabled={!startPoint && !goalPoint}
+                  title="출발지/도착지 바꾸기"
                 >
-                  <RotateCcw size={12} /> 초기화
+                  <ArrowUpDown size={12} /> 출발 ↔ 도착 바꾸기
                 </button>
-              )}
-              <button
-                type="button"
-                className="route-search-btn"
-                disabled={!startPoint || !goalPoint || routeLoading}
-                onClick={onSearchRoute}
-              >
-                {routeLoading ? (
-                  <>
-                    <Loader2 size={13} className="spin-icon" /> 탐색중
-                  </>
-                ) : (
-                  '경로 찾기'
+              </div>
+
+              <PointField
+                role="goal"
+                badgeLabel="도착"
+                placeholder="도착 장소명, 주소, 충전소 또는 지도 찍기"
+                point={goalPoint}
+                isPicking={pickTarget === 'goal'}
+                canUseMyLocation={false}
+                stations={stations}
+                apiBase={apiBase}
+                onSelectPoint={(pt) => {
+                  onChangeGoal(pt);
+                  if (pickTarget === 'goal') onSetPickTarget(null);
+                }}
+                onTogglePick={() => onSetPickTarget(pickTarget === 'goal' ? null : 'goal')}
+              />
+            </div>
+
+            {!activeRoute && waypoints.length > 0 && (
+              <div className="route-waypoints-row">
+                {waypoints.map((wp, idx) => (
+                  <span key={`${wp.statId ?? wp.label}-${idx}`} className="route-waypoint-chip">
+                    <span>
+                      경유{idx + 1}: {wp.label}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onRemoveWaypoint(idx)}
+                      aria-label={`경유 ${idx + 1} 삭제`}
+                    >
+                      <X size={12} />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+
+            <div className="route-controls-row">
+              <RouteOptionSelect value={routeOption} onChange={onChangeOption} />
+
+              <div className="route-action-group">
+                {(startPoint || goalPoint || activeRoute || waypoints.length > 0) && (
+                  <button
+                    type="button"
+                    className="route-reset-btn"
+                    onClick={onClearRoute}
+                    title="경로 초기화"
+                  >
+                    <RotateCcw size={12} /> 초기화
+                  </button>
                 )}
-              </button>
+                <button
+                  type="button"
+                  className="route-search-btn"
+                  disabled={!startPoint || !goalPoint || routeLoading}
+                  onClick={onSearchRoute}
+                >
+                  {routeLoading ? (
+                    <>
+                      <Loader2 size={13} className="spin-icon" /> 탐색중
+                    </>
+                  ) : (
+                    '경로 찾기'
+                  )}
+                </button>
+              </div>
+            </div>
+
+            <div className="route-hint-text">
+              {android
+                ? '지도를 꾹 눌러 도착지 지정'
+                : mobile
+                  ? '지도를 꾹 눌러 출발·도착지 바로 지정'
+                  : '지도 우클릭으로 출발·도착지 바로 지정'}
             </div>
           </div>
+        )}</Presence>
 
-          <div className="route-hint-text">
-            {android
-              ? '지도를 꾹 눌러 도착지 지정'
-              : mobile
-                ? '지도를 꾹 눌러 출발·도착지 바로 지정'
-                : '지도 우클릭으로 출발·도착지 바로 지정'}
-          </div>
-        </div>
-      )}</Presence>
+        <Presence>{routeError && <div className="route-error-bar">{routeError}</div>}</Presence>
 
-      <Presence>{routeError && <div className="route-error-bar">{routeError}</div>}</Presence>
-
-      {activeRoute && (
-        <div className="route-summary-footer">
-          <div className="route-summary-metrics">
-            <strong>총 {distanceText}</strong>
-            <span>· 약 {durationText}</span>
-            {evToll && evToll.baseFare > 0 && evToll.discountPct > 0 ? (
-              <span
-                title={`일반 통행료 ${formatWon(evToll.baseFare)} · ${evToll.year}년 전기차 ${evToll.discountPct}% 할인 반영`}
-              >
-                · 통행료 {tollText} (EV {evToll.discountPct}%↓)
+        {activeRoute && (
+          <div className="route-summary-footer">
+            <div className="route-summary-metrics">
+              <strong>총 {distanceText}</strong>
+              <span>· 약 {durationText}</span>
+              {evToll && evToll.baseFare > 0 && evToll.discountPct > 0 ? (
+                <span
+                  title={`일반 통행료 ${formatWon(evToll.baseFare)} · ${evToll.year}년 전기차 ${evToll.discountPct}% 할인 반영`}
+                >
+                  · 통행료 {tollText} (EV {evToll.discountPct}%↓)
+                </span>
+              ) : (
+                <span>· 통행료 {tollText}</span>
+              )}
+              <span className={`route-matched-badge ${onRouteCount === 0 ? 'is-empty' : ''}`}>
+                경로상 {onRouteCount}곳
               </span>
-            ) : (
-              <span>· 통행료 {tollText}</span>
-            )}
-            <span className={`route-matched-badge ${onRouteCount === 0 ? 'is-empty' : ''}`}>
-              경로상 {onRouteCount}곳
-            </span>
-          </div>
+            </div>
 
-          {rangeAdvice?.active && (
-            <div
-              className={`route-range-banner ${
-                rangeAdvice.unreachableWarning
-                  ? 'warn'
-                  : rangeAdvice.needsCharge
-                    ? 'recommend'
-                    : 'ok'
-              }`}
-            >
-              <div className="route-range-text">
-                {(() => {
-                  const batteryPrefix =
-                    vehicleBatteryLevel > 0
-                      ? `${vehicleBatteryLevel}% (${rangeAdvice.estRangeKm}km)`
-                      : `예상 ${rangeAdvice.estRangeKm}km`;
-                  if (rangeAdvice.unreachableWarning) {
+            {rangeAdvice?.active && (
+              <div
+                className={`route-range-banner ${
+                  rangeAdvice.unreachableWarning
+                    ? 'warn'
+                    : rangeAdvice.needsCharge
+                      ? 'recommend'
+                      : 'ok'
+                }`}
+              >
+                <div className="route-range-text">
+                  {(() => {
+                    const batteryPrefix =
+                      vehicleBatteryLevel > 0
+                        ? `${vehicleBatteryLevel}% (${rangeAdvice.estRangeKm}km)`
+                        : `예상 ${rangeAdvice.estRangeKm}km`;
+                    if (rangeAdvice.unreachableWarning) {
+                      return (
+                        <span>
+                          ⚠️ {batteryPrefix} · 도착 배터리 {rangeAdvice.safetyMarginPct}%를 남길 수 있는 경로상 충전소 없음
+                        </span>
+                      );
+                    }
+                    if (rangeAdvice.needsCharge && rangeAdvice.recommendedStationName) {
+                      return (
+                        <span>
+                          ⚡ {batteryPrefix} · <strong>{rangeAdvice.recommendedStationName}</strong>{' '}
+                          추천 (도착 예상{' '}
+                          {rangeAdvice.arrivalAtRecommendedSocPct}% /{' '}
+                          {rangeAdvice.arrivalAtRecommendedKm}km)
+                        </span>
+                      );
+                    }
+                    if (rangeAdvice.needsCharge) {
+                      return (
+                        <span>
+                          ⚡ {batteryPrefix} · 경로 중간 충전 권장 (직행 시 예상 {rangeAdvice.arrivalSocPct}% /{' '}
+                          {rangeAdvice.arrivalRangeKm}km)
+                        </span>
+                      );
+                    }
                     return (
                       <span>
-                        ⚠️ {batteryPrefix} · 도착 배터리 {rangeAdvice.safetyMarginPct}%를 남길 수 있는 경로상 충전소 없음
-                      </span>
-                    );
-                  }
-                  if (rangeAdvice.needsCharge && rangeAdvice.recommendedStationName) {
-                    return (
-                      <span>
-                        ⚡ {batteryPrefix} · <strong>{rangeAdvice.recommendedStationName}</strong>{' '}
-                        추천 (도착 예상{' '}
-                        {rangeAdvice.arrivalAtRecommendedSocPct}% /{' '}
-                        {rangeAdvice.arrivalAtRecommendedKm}km)
-                      </span>
-                    );
-                  }
-                  if (rangeAdvice.needsCharge) {
-                    return (
-                      <span>
-                        ⚡ {batteryPrefix} · 경로 중간 충전 권장 (직행 시 예상 {rangeAdvice.arrivalSocPct}% /{' '}
+                        ⚡ {batteryPrefix} · 충전 없이 도착 가능 (도착 예상 {rangeAdvice.arrivalSocPct}% /{' '}
                         {rangeAdvice.arrivalRangeKm}km)
                       </span>
                     );
-                  }
-                  return (
-                    <span>
-                      ⚡ {batteryPrefix} · 충전 없이 도착 가능 (도착 예상 {rangeAdvice.arrivalSocPct}% /{' '}
-                      {rangeAdvice.arrivalRangeKm}km)
-                    </span>
-                  );
-                })()}
-                <small className="route-range-note">
-                  초록 · {rangeAdvice.reachableKm >= activeRoute.summary.distance / 1000
-                    ? '목적지까지 주행 가능 예상'
-                    : `출발 후 약 ${Math.round(rangeAdvice.reachableKm)}km까지 여유 확보 · 이후 노랑은 충전 권장`}
-                  {activeRoute.summary.distance > rangeAdvice.estRangeKm * 1000 &&
-                    ` · 출발 후 약 ${rangeAdvice.estRangeKm}km부터 빨강 (예상 배터리 0% 이후)`}
-                </small>
-                <Presence>{vehicleRefreshNote && (
-                  <small className="route-range-note">{vehicleRefreshNote}</small>
-                )}</Presence>
+                  })()}
+                  <small className="route-range-note">
+                    초록 · {rangeAdvice.reachableKm >= activeRoute.summary.distance / 1000
+                      ? '목적지까지 주행 가능 예상'
+                      : `출발 후 약 ${Math.round(rangeAdvice.reachableKm)}km까지 여유 확보 · 이후 노랑은 충전 권장`}
+                    {activeRoute.summary.distance > rangeAdvice.estRangeKm * 1000 &&
+                      ` · 출발 후 약 ${rangeAdvice.estRangeKm}km부터 빨강 (예상 배터리 0% 이후)`}
+                  </small>
+                  <Presence>{vehicleRefreshNote && (
+                    <small className="route-range-note">{vehicleRefreshNote}</small>
+                  )}</Presence>
+                </div>
+                {canRefreshVehicle && onRefreshVehicle && (
+                  <button
+                    type="button"
+                    className="route-range-refresh-btn"
+                    onClick={onRefreshVehicle}
+                    disabled={vehicleRefreshing}
+                    title="테슬라 차량 최신 배터리 및 예상 주행거리 새로고침"
+                    aria-label="차량 배터리 새로고침"
+                  >
+                    <RefreshCw size={11} className={vehicleRefreshing ? 'spin-icon' : ''} />
+                    <span>갱신</span>
+                  </button>
+                )}
               </div>
-              {canRefreshVehicle && onRefreshVehicle && (
+            )}
+
+            <div className="route-corridor-row">
+              <button
+                type="button"
+                className={`route-chip ${showAllStationsWithRoute ? 'selected-blue' : ''}`}
+                onClick={onToggleShowAllStations}
+              >
+                전체 충전소<span className="route-corridor-detail"> 함께 보기</span>
+              </button>
+              {!mobile && effectiveRoute && (
+                <button type="button" className="route-chip route-kakao-direct" onClick={() => void handleShareRoute(true)}>
+                  <MessageCircle size={15} aria-hidden="true" /> 카카오톡
+                </button>
+              )}
+              {mobile && shareActions.length > 0 && (
+                <div className="route-share-actions">
+                  <button
+                    type="button"
+                    ref={shareDialButtonRef}
+                    className="route-share-trigger"
+                    aria-label="공유"
+                    title="경로 공유"
+                    aria-expanded={shareDialOpen}
+                    aria-controls={shareDialId}
+                    popoverTarget={shareDialId}
+                  >
+                    <Share2 size={17} aria-hidden="true" />
+                  </button>
+                  <div
+                    id={shareDialId}
+                    ref={sharePopoverRef}
+                    className="route-share-popover"
+                    style={{
+                      '--share-circle-step': `${360 / shareActions.length}deg`,
+                    } as CSSProperties}
+                    popover="auto"
+                    aria-label="길안내 및 공유"
+                    onBeforeToggle={(event) => {
+                      resetShareDialClosing();
+                      if (event.newState === 'open') positionSharePopover();
+                    }}
+                    onToggle={(event) => setShareDialOpen(event.newState === 'open')}
+                  >
+                    <div className="route-share-dial">
+                      <button
+                        type="button"
+                        className="route-share-trigger"
+                        aria-label="닫기"
+                        title="공유 메뉴 닫기"
+                        onClick={closeShareDial}
+                      >
+                        <X size={17} aria-hidden="true" />
+                      </button>
+                      <div ref={shareOptionsRef} className="route-share-options" role="group" aria-label="길안내 및 공유">
+                        {shareActions.map(({ label, title, icon: Icon, color, href, onClick, disabled }, index) => {
+                          const props = {
+                            className: `route-nav-btn ${color}`,
+                            'aria-label': title,
+                            title,
+                            style: {
+                              '--share-index': shareActions.length === 1 ? 0.5 : index,
+                              '--share-delay': `${index * 190 / Math.max(1, shareActions.length - 1)}ms`,
+                            } as CSSProperties,
+                          };
+                          const content = (
+                            <>
+                              <Icon size={15} aria-hidden="true" />
+                              <span>{label}</span>
+                            </>
+                          );
+                          return href ? (
+                            <a key={title ?? label} {...props} href={href} onClick={() => sharePopoverRef.current?.hidePopover()}>{content}</a>
+                          ) : (
+                            <button
+                              key={title ?? label}
+                              {...props}
+                              type="button"
+                              disabled={disabled}
+                              onClick={() => {
+                                onClick?.();
+                                sharePopoverRef.current?.hidePopover();
+                              }}
+                            >
+                              {content}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                    {effectiveRoute && ios && !tmapUrl && (
+                      <p className="route-share-feedback route-share-note">아이폰 티맵으로는 경유지 2곳까지 보낼 수 있습니다.</p>
+                    )}
+                  </div>
+                </div>
+              )}
+              {onRouteCount > 0 && waypoints.length < MAX_ROUTE_WAYPOINTS && (
                 <button
                   type="button"
-                  className="route-range-refresh-btn"
-                  onClick={onRefreshVehicle}
-                  disabled={vehicleRefreshing}
-                  title="테슬라 차량 최신 배터리 및 예상 주행거리 새로고침"
-                  aria-label="차량 배터리 새로고침"
+                  className={`route-chip ${showRecsManually ? 'selected' : ''}`}
+                  onClick={onToggleShowRecs}
                 >
-                  <RefreshCw size={11} className={vehicleRefreshing ? 'spin-icon' : ''} />
-                  <span>갱신</span>
+                  + 경유 추천
                 </button>
               )}
             </div>
-          )}
 
-          <div className="route-corridor-row">
-            <button
-              type="button"
-              className={`route-chip ${showAllStationsWithRoute ? 'selected-blue' : ''}`}
-              onClick={onToggleShowAllStations}
-            >
-              전체 충전소<span className="route-corridor-detail"> 함께 보기</span>
-            </button>
-            {!mobile && effectiveRoute && (
-              <button type="button" className="route-chip route-kakao-direct" onClick={() => void handleShareRoute(true)}>
-                <MessageCircle size={15} aria-hidden="true" /> 카카오톡
-              </button>
-            )}
-            {mobile && shareActions.length > 0 && (
-              <div className="route-share-actions">
-                <button
-                  type="button"
-                  ref={shareDialButtonRef}
-                  className="route-share-trigger"
-                  aria-label="공유"
-                  title="경로 공유"
-                  aria-expanded={shareDialOpen}
-                  aria-controls={shareDialId}
-                  popoverTarget={shareDialId}
-                >
-                  <Share2 size={17} aria-hidden="true" />
-                </button>
-                <div
-                  id={shareDialId}
-                  ref={sharePopoverRef}
-                  className="route-share-popover"
-                  style={{
-                    '--share-circle-step': `${360 / shareActions.length}deg`,
-                  } as CSSProperties}
-                  popover="auto"
-                  aria-label="길안내 및 공유"
-                  onBeforeToggle={(event) => {
-                    resetShareDialClosing();
-                    if (event.newState === 'open') positionSharePopover();
-                  }}
-                  onToggle={(event) => setShareDialOpen(event.newState === 'open')}
-                >
-                  <div className="route-share-dial">
+            <Presence>{shareFeedback && <div className="route-share-feedback" role="status">{shareFeedback}</div>}</Presence>
+
+            {waypoints.length > 0 && (
+              <div className="route-waypoints-row">
+                {waypoints.map((wp, idx) => (
+                  <span key={`${wp.statId ?? wp.label}-${idx}`} className="route-waypoint-chip">
+                    <span>
+                      경유{idx + 1}: {wp.label}
+                    </span>
                     <button
                       type="button"
-                      className="route-share-trigger"
-                      aria-label="닫기"
-                      title="공유 메뉴 닫기"
-                      onClick={closeShareDial}
+                      onClick={() => onRemoveWaypoint(idx)}
+                      aria-label={`경유 ${idx + 1} 삭제`}
                     >
-                      <X size={17} aria-hidden="true" />
+                      <X size={12} />
                     </button>
-                    <div ref={shareOptionsRef} className="route-share-options" role="group" aria-label="길안내 및 공유">
-                      {shareActions.map(({ label, title, icon: Icon, color, href, onClick, disabled }, index) => {
-                        const props = {
-                          className: `route-nav-btn ${color}`,
-                          'aria-label': title,
-                          title,
-                          style: {
-                            '--share-index': shareActions.length === 1 ? 0.5 : index,
-                            '--share-delay': `${index * 190 / Math.max(1, shareActions.length - 1)}ms`,
-                          } as CSSProperties,
-                        };
-                        const content = (
-                          <>
-                            <Icon size={15} aria-hidden="true" />
-                            <span>{label}</span>
-                          </>
-                        );
-                        return href ? (
-                          <a key={title ?? label} {...props} href={href} onClick={() => sharePopoverRef.current?.hidePopover()}>{content}</a>
-                        ) : (
-                          <button
-                            key={title ?? label}
-                            {...props}
-                            type="button"
-                            disabled={disabled}
-                            onClick={() => {
-                              onClick?.();
-                              sharePopoverRef.current?.hidePopover();
-                            }}
-                          >
-                            {content}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                  {effectiveRoute && ios && !tmapUrl && (
-                    <p className="route-share-feedback route-share-note">아이폰 티맵으로는 경유지 2곳까지 보낼 수 있습니다.</p>
-                  )}
-                </div>
+                  </span>
+                ))}
               </div>
             )}
-            {onRouteCount > 0 && waypoints.length < MAX_ROUTE_WAYPOINTS && (
-              <button
-                type="button"
-                className={`route-chip ${showRecsManually ? 'selected' : ''}`}
-                onClick={onToggleShowRecs}
-              >
-                + 경유 추천
-              </button>
-            )}
           </div>
+        )}
 
-          <Presence>{shareFeedback && <div className="route-share-feedback" role="status">{shareFeedback}</div>}</Presence>
-
-          {waypoints.length > 0 && (
-            <div className="route-waypoints-row">
-              {waypoints.map((wp, idx) => (
-                <span key={`${wp.statId ?? wp.label}-${idx}`} className="route-waypoint-chip">
-                  <span>
-                    경유{idx + 1}: {wp.label}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => onRemoveWaypoint(idx)}
-                    aria-label={`경유 ${idx + 1} 삭제`}
-                  >
-                    <X size={12} />
-                  </button>
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      <Presence fold>{showRecSection && (
-        <div className="desktop-route-detours">
-          <RouteDetourList
-            onRouteCount={onRouteCount}
-            recommendations={recommendations}
-            recLoading={recLoading}
-            onAcceptRecommendation={onAcceptRecommendation}
-          />
-        </div>
-      )}</Presence>
+        <Presence fold>{showRecSection && (
+          <div className="desktop-route-detours">
+            <RouteDetourList
+              onRouteCount={onRouteCount}
+              recommendations={recommendations}
+              recLoading={recLoading}
+              onAcceptRecommendation={onAcceptRecommendation}
+            />
+          </div>
+        )}</Presence>
+      </FoldBody>
     </section>
   );
 }

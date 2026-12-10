@@ -1,3 +1,4 @@
+import { FoldBody, FoldButton, useWindowFold } from './WindowFold';
 import { useLayoutEffect, useRef } from 'react';
 import { TriangleAlert } from 'lucide-react';
 import { isMobileDevice } from '../utils/geo';
@@ -11,6 +12,7 @@ interface WaypointWarningToastProps {
 }
 
 export function WaypointWarningToast({ stationName, band, message, onCancel, onConfirm }: WaypointWarningToastProps) {
+  const windowFold = useWindowFold();
   const dialogRef = useRef<HTMLDialogElement>(null);
 
   useLayoutEffect(() => {
@@ -49,12 +51,15 @@ export function WaypointWarningToast({ stationName, band, message, onCancel, onC
           <h2 id="waypoint-warning-title">
             {band === 'red' ? '예상 주행거리 초과' : '도착 안전마진 미달'}
           </h2>
+          <FoldButton fold={windowFold} title="경유지 추가 경고" />
         </div>
-        <p id="waypoint-warning-message"><strong>{stationName}</strong><br />{message}</p>
-        <div className="waypoint-warning-actions">
-          <button type="button" onClick={onCancel}>취소</button>
-          <button type="button" onClick={onConfirm}>경유지 추가</button>
-        </div>
+        <FoldBody fold={windowFold}>
+          <p id="waypoint-warning-message"><strong>{stationName}</strong><br />{message}</p>
+          <div className="waypoint-warning-actions">
+            <button type="button" onClick={onCancel}>취소</button>
+            <button type="button" onClick={onConfirm}>경유지 추가</button>
+          </div>
+        </FoldBody>
       </div>
     </dialog>
   );

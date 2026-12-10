@@ -1,3 +1,4 @@
+import { FoldBody, FoldButton, useWindowFold } from './components/WindowFold';
 import { Presence } from './components/Presence';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -462,6 +463,9 @@ function App() {
     null,
   );
   const [isStandalone, setIsStandalone] = useState(false);
+  const installFold = useWindowFold();
+  const locationFold = useWindowFold();
+  const consentFold = useWindowFold();
   const [showIosInstallGuide, setShowIosInstallGuide] = useState(false);
   const [analyticsConsent, setAnalyticsConsent] = useState<AnalyticsConsent>(() =>
     getStoredConsent(),
@@ -977,6 +981,7 @@ function App() {
       return;
     }
     if (isIosSafari) {
+      installFold.setFolded(false);
       setShowIosInstallGuide(true);
     }
   }, [installPromptEvent, isIosSafari]);
@@ -1650,6 +1655,7 @@ function App() {
       setSelectedId(null);
       setPickTarget(null);
       const seq = ++contextGeocodeSeqRef.current;
+      locationFold.setFolded(false);
       setMapContextPrompt({
         coords,
         offset,
@@ -2092,7 +2098,10 @@ function App() {
               <div className="explorer-heading">
                 <h2>충전소 찾기</h2>
                 <button className="explorer-fold" aria-label="목록 접고 지도 넓게 보기"
-                  onClick={() => setListCollapsed(true)}><PanelLeftClose size={18} /></button>
+                  onClick={() => {
+                    if (window.matchMedia('(max-width: 820px)').matches) setMobileView('map');
+                    else setListCollapsed(true);
+                  }}><PanelLeftClose size={18} /></button>
               </div>
             <label className="search-input-wrap">
               <Search size={16} />
@@ -2384,6 +2393,7 @@ function App() {
                   <MapPin size={13} />
                   <strong>이 위치를 어디로 지정할까요?</strong>
                 </span>
+                <FoldButton fold={locationFold} title="위치 지정" />
                 <button
                   type="button"
                   className="route-context-close"
@@ -2393,27 +2403,29 @@ function App() {
                   <X size={14} />
                 </button>
               </div>
-              <div className="route-context-addr">
-                {mapContextPrompt.loadingLabel
-                  ? '주소 확인 중...'
-                  : mapContextPrompt.label || '선택한 위치'}
-              </div>
-              <div className="route-context-actions">
-                <button
-                  type="button"
-                  className="route-context-btn start"
-                  onClick={() => handleConfirmMapContext('start')}
-                >
-                  출발지로 지정
-                </button>
-                <button
-                  type="button"
-                  className="route-context-btn goal"
-                  onClick={() => handleConfirmMapContext('goal')}
-                >
-                  도착지로 지정
-                </button>
-              </div>
+              <FoldBody fold={locationFold}>
+                <div className="route-context-addr">
+                  {mapContextPrompt.loadingLabel
+                    ? '주소 확인 중...'
+                    : mapContextPrompt.label || '선택한 위치'}
+                </div>
+                <div className="route-context-actions">
+                  <button
+                    type="button"
+                    className="route-context-btn start"
+                    onClick={() => handleConfirmMapContext('start')}
+                  >
+                    출발지로 지정
+                  </button>
+                  <button
+                    type="button"
+                    className="route-context-btn goal"
+                    onClick={() => handleConfirmMapContext('goal')}
+                  >
+                    도착지로 지정
+                  </button>
+                </div>
+              </FoldBody>
             </div>
           )}</Presence>
 
@@ -2541,6 +2553,7 @@ function App() {
 
           <Presence>{selectedStation && (
             <StationDetail
+              key={selectedStation.statId}
               station={selectedStation}
               statusUpdatedAt={dataset?.statusUpdatedAt || dataset?.updatedAt}
               liveChecking={stationLiveChecking}
@@ -2572,43 +2585,49 @@ function App() {
           role="region"
           aria-label="쿠키 및 방문 통계 동의"
         >
-          <div className="consent-banner-text">
+          <div className="consent-fold-header">
             <strong>쿠키 및 방문 통계(Google Analytics) 안내</strong>
-            <span>
-              서비스 개선을 위해 쿠키 기반 익명 방문 통계를 사용합니다. GPS 위치 정보는 브라우저
-              내에서만 사용되며 외부 서버로 전송되지 않습니다.
-            </span>
+            <FoldButton fold={consentFold} title="통계 동의 안내" />
           </div>
-          <div className="consent-actions">
-            <button
-              type="button"
-              className="consent-btn-decline"
-              onClick={handleDeclineAnalytics}
-            >
-              거부
-            </button>
-            <button
-              type="button"
-              className="consent-btn-accept"
-              onClick={handleAcceptAnalytics}
-            >
-              동의
-            </button>
-          </div>
+          <FoldBody fold={consentFold}>
+            <div className="consent-banner-text">
+              <span>
+                서비스 개선을 위해 쿠키 기반 익명 방문 통계를 사용합니다. GPS 위치 정보는 브라우저
+                내에서만 사용되며 외부 서버로 전송되지 않습니다.
+              </span>
+            </div>
+            <div className="consent-actions">
+              <button
+                type="button"
+                className="consent-btn-decline"
+                onClick={handleDeclineAnalytics}
+              >
+                거부
+              </button>
+              <button
+                type="button"
+                className="consent-btn-accept"
+                onClick={handleAcceptAnalytics}
+              >
+                동의
+              </button>
+            </div>
+          </FoldBody>
         </aside>
       )}</Presence>
 
       <Presence>{showIosInstallGuide && (
         <div
-          className="disclaimer-modal-backdrop"
+          className="disclaimer-modal-backdrop" data-minimized={installFold.folded}
           role="dialog"
-          aria-modal="true"
+          aria-modal={!installFold.folded}
           aria-labelledby="ios-install-modal-title"
           onClick={() => setShowIosInstallGuide(false)}
         >
           <div className="disclaimer-modal" onClick={(e) => e.stopPropagation()}>
             <div className="disclaimer-modal-header">
               <h2 id="ios-install-modal-title">아이폰·아이패드 홈 화면에 추가</h2>
+              <FoldButton fold={installFold} title="설치 안내" />
               <button
                 type="button"
                 className="icon-close-btn"
@@ -2618,17 +2637,19 @@ function App() {
                 <X size={18} />
               </button>
             </div>
-            <ul>
-              <li>
-                1. Safari 또는 Chrome의 <strong>공유 버튼(□↑)</strong>을 누릅니다.
-              </li>
-              <li>
-                2. 메뉴를 아래로 내려 <strong>홈 화면에 추가</strong>를 선택합니다.
-              </li>
-              <li>
-                3. 오른쪽 상단 <strong>추가</strong>를 누르면 바탕화면에 앱 아이콘이 생성됩니다.
-              </li>
-            </ul>
+            <FoldBody fold={installFold}>
+              <ul>
+                <li>
+                  1. Safari 또는 Chrome의 <strong>공유 버튼(□↑)</strong>을 누릅니다.
+                </li>
+                <li>
+                  2. 메뉴를 아래로 내려 <strong>홈 화면에 추가</strong>를 선택합니다.
+                </li>
+                <li>
+                  3. 오른쪽 상단 <strong>추가</strong>를 누르면 바탕화면에 앱 아이콘이 생성됩니다.
+                </li>
+              </ul>
+            </FoldBody>
           </div>
         </div>
       )}</Presence>
