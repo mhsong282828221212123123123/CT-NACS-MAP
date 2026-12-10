@@ -481,6 +481,10 @@ export function RoutePanel({
     popover.style.top = `${centerY}px`;
     popover.style.setProperty('--share-arc-start', `${nearest.start}deg`);
     popover.toggleAttribute('data-compact-arc', nearest.room < 114);
+    const fanRadius = Math.min(132, (Math.min(centerX, clientWidth - centerX) - 32) / Math.cos(Math.PI / 9));
+    const openDown = clientWidth <= 700 && fanRadius >= 116 && clientHeight - centerY >= fanRadius + 44;
+    popover.toggleAttribute('data-open-down', openDown);
+    popover.style.setProperty('--share-fan-radius', `${fanRadius}px`);
     popover.toggleAttribute('data-note-above', clientHeight - centerY < 150);
   }, []);
 
@@ -973,7 +977,7 @@ export function RoutePanel({
               className={`route-chip ${showAllStationsWithRoute ? 'selected-blue' : ''}`}
               onClick={onToggleShowAllStations}
             >
-              전체 충전소 함께 보기
+              전체 충전소<span className="route-corridor-detail"> 함께 보기</span>
             </button>
             {shareActions.length > 0 && (
               <div className="route-share-actions">
@@ -981,18 +985,20 @@ export function RoutePanel({
                   type="button"
                   ref={shareDialButtonRef}
                   className="route-share-trigger"
+                  aria-label="공유"
+                  title="경로 공유"
                   aria-expanded={shareDialOpen}
                   aria-controls={shareDialId}
                   popoverTarget={shareDialId}
                 >
                   <Share2 size={17} aria-hidden="true" />
-                  공유
                 </button>
                 <div
                   id={shareDialId}
                   ref={sharePopoverRef}
                   className="route-share-popover"
                   style={{
+                    '--share-fan-step': `${140 / Math.max(1, shareActions.length - 1)}deg`,
                     '--share-circle-step': `${360 / shareActions.length}deg`,
                     '--share-arc-step': `${180 / Math.max(1, shareActions.length - 1)}deg`,
                   } as CSSProperties}
@@ -1008,10 +1014,11 @@ export function RoutePanel({
                     <button
                       type="button"
                       className="route-share-trigger"
+                      aria-label="닫기"
+                      title="공유 메뉴 닫기"
                       onClick={closeShareDial}
                     >
                       <X size={17} aria-hidden="true" />
-                      닫기
                     </button>
                     <div ref={shareOptionsRef} className="route-share-options" role="group" aria-label="길안내 및 공유">
                       {shareActions.map(({ label, title, icon: Icon, color, href, onClick, disabled }, index) => {

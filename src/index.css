@@ -2387,17 +2387,17 @@ body,
   margin-inline: auto;
 }
 
-.route-share-actions > .route-share-trigger {
-  flex-direction: row;
-  width: auto;
-  height: auto;
-  min-height: 30px;
-  gap: 4px;
-  padding: 3px 9px;
-  border-radius: 999px;
+@media (max-width: 700px) {
+  .route-corridor-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  }
+  .route-corridor-row > .route-chip:first-child { justify-self: start; }
+  .route-corridor-row > .route-chip:last-child { justify-self: end; }
 }
 
 @media (max-width: 360px) {
+  .route-corridor-detail { display: none; }
   .route-corridor-row {
     gap: 4px;
   }
@@ -2430,6 +2430,12 @@ body,
   --share-radius: 110px;
   --share-start: var(--share-arc-start);
   --share-step: var(--share-arc-step);
+}
+
+.route-share-popover[data-open-down] {
+  --share-radius: var(--share-fan-radius);
+  --share-start: 20deg;
+  --share-step: var(--share-fan-step);
 }
 
 .route-share-dial {
@@ -2478,8 +2484,8 @@ body,
 
 .route-share-trigger {
   z-index: 1;
-  width: 54px;
-  height: 54px;
+  width: 36px;
+  height: 36px;
   background: #0f172a;
   pointer-events: auto;
   color: #ffffff;
