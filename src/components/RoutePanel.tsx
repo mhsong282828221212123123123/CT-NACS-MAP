@@ -764,11 +764,11 @@ export function RoutePanel({
             >
               {collapsed ? (
                 <>
-                  <ChevronDown size={13} /> 편집
+                  <ChevronDown size={13} /> 경로 편집
                 </>
               ) : (
                 <>
-                  <ChevronUp size={13} /> 편집 접기
+                  <ChevronUp size={13} /> 경로 편집 접기
                 </>
               )}
             </button>
