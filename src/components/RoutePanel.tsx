@@ -491,14 +491,17 @@ export function RoutePanel({
       return;
     }
 
-    options.inert = true;
-    const animations = Array.from(options.children, (action) => {
+    const startFrames = Array.from(options.children, (action) => {
       const { transform, opacity } = getComputedStyle(action);
-      return action.animate([
+      return { action, transform, opacity };
+    });
+    options.inert = true;
+    const animations = startFrames.map(({ action, transform, opacity }) =>
+      action.animate([
         { transform, opacity },
         { transform: 'translate(-50%, -50%) scale(.65)', opacity: 0 },
-      ], { duration: 300, easing: 'cubic-bezier(.3, 0, .8, .35)', fill: 'forwards' });
-    });
+      ], { duration: 300, easing: 'cubic-bezier(.3, 0, .8, .35)', fill: 'forwards' })
+    );
     closingShareAnimations.current = animations;
     void Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
       if (closingShareAnimations.current === animations && popover.matches(':popover-open')) {
@@ -1017,7 +1020,7 @@ export function RoutePanel({
                           title,
                           style: {
                             '--share-index': shareActions.length === 1 ? 0.5 : index,
-                            '--share-delay': `${index * 450 / Math.max(1, shareActions.length - 1)}ms`,
+                            '--share-delay': `${index * 190 / Math.max(1, shareActions.length - 1)}ms`,
                           } as CSSProperties,
                         };
                         const content = (

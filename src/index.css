@@ -2503,7 +2503,8 @@ body,
   height: 50px;
   transform: var(--share-position);
   pointer-events: auto;
-  animation: route-share-spread 550ms cubic-bezier(.2, .75, .25, 1) var(--share-delay) both;
+  will-change: transform, opacity;
+  animation: route-share-spread 810ms cubic-bezier(.22, .68, .28, 1) var(--share-delay) both;
 }
 
 .route-share-trigger:focus-visible,
@@ -2515,11 +2516,7 @@ body,
 @keyframes route-share-spread {
   from {
     opacity: 0;
-    transform: translate(-50%, -50%) rotate(calc(var(--share-angle) - 42deg)) translateX(0) rotate(calc(42deg - var(--share-angle))) scale(.65);
-  }
-  58% {
-    opacity: .9;
-    transform: translate(-50%, -50%) rotate(calc(var(--share-angle) - 27deg)) translateX(calc(var(--share-radius) * .74)) rotate(calc(27deg - var(--share-angle))) scale(.86);
+    transform: translate(-50%, -50%) rotate(calc(var(--share-angle) - 75deg)) translateX(0) rotate(calc(75deg - var(--share-angle))) scale(.65);
   }
   to {
     opacity: 1;
