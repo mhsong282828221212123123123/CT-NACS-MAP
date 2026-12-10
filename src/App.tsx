@@ -1347,6 +1347,7 @@ function App() {
         const params = new URLSearchParams({
           start: `${start.lng.toFixed(6)},${start.lat.toFixed(6)}`,
           goal: `${goal.lng.toFixed(6)},${goal.lat.toFixed(6)}`,
+          compare: '1',
           option,
         });
         if (waypoints.length > 0) {
@@ -1363,6 +1364,7 @@ function App() {
           ok?: boolean;
           error?: string;
           option?: RouteOption;
+          alternatives?: ActiveRoute['alternatives'];
           summary?: RouteSummary;
           path?: [number, number][];
           sections?: RouteSection[];
@@ -1379,6 +1381,7 @@ function App() {
 
         setActiveRoute({
           option: payload.option ?? option,
+          alternatives: payload.alternatives,
           start,
           goal,
           waypoints,

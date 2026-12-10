@@ -4408,3 +4408,40 @@ body,
 @media (prefers-reduced-motion: reduce) {
   .explorer-ui .main-layout, .explorer-ui .main-layout .sidebar, .settings-legal::details-content { transition: none; }
 }
+
+.route-option-trigger { display: inline-flex; align-items: center; gap: 6px; }
+.route-option-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 4px;
+  width: 180px;
+  overflow-y: auto;
+  border: 1px solid var(--line, #cbd5e1);
+  border-radius: 12px;
+  background: var(--panel, white);
+  color: var(--explorer-text, #17212b);
+  box-shadow: 0 6px 18px #10182828;
+  opacity: 0;
+  transition: opacity 100ms ease, display 100ms allow-discrete, overlay 100ms allow-discrete;
+}
+.route-option-menu:popover-open { opacity: 1; }
+@starting-style { .route-option-menu:popover-open { opacity: 0; } }
+.route-option-menu button {
+  display: block;
+  width: 100%;
+  min-height: 38px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.route-option-menu button[aria-pressed="true"] {
+  background: var(--explorer-surface, #e9f2ed);
+  font-weight: 750;
+}
+.route-option-menu:not(:popover-open) { pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .route-option-menu { transition: none; } }

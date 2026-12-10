@@ -18,7 +18,7 @@ const NUM_OF_ROWS = 9999;
 const STATION_CACHE_TTL_SECONDS = 30;
 const ROUTE_CACHE_TTL_SECONDS = 60;
 const GEOCODE_CACHE_TTL_SECONDS = 300;
-const ALLOWED_ROUTE_OPTIONS = new Set(['traoptimal', 'trafast', 'traavoidtoll']);
+const ALLOWED_ROUTE_OPTIONS = new Set(['traoptimal', 'trafast', 'tracomfort', 'traavoidtoll', 'traavoidcaronly']);
 const CONTROLLED_ACCESS_ROAD_RE =
   /고속도로|고속국도|도시고속|고속화|외곽순환|제\d+순환|내부순환|강남순환|자유로|올림픽대로|강변북로|강북강변|동부간선|서부간선|북부간선|경부간선|분당수서|분당내곡|용인서울|제2경인|제3경인|우면산로/i;
 const HIGHWAY_ENTER_GUIDE_TYPES = new Set([50, 52, 57, 59, 66, 68]);
@@ -1329,6 +1329,8 @@ export default {
           goal: goal.text,
           option: rawOption,
         });
+        const compare = url.searchParams.get('compare') === '1';
+        if (compare) cacheParams.set('compare', '1');
         if (waypointTexts.length > 0) {
           cacheParams.set('waypoints', waypointTexts.join('|'));
         }
@@ -1349,11 +1351,17 @@ export default {
               upstreamParams.set('waypoints', waypointTexts.join('|'));
             }
 
-            const { res, text, data } = await fetchNcpJson(
-              `${NCP_DIRECTIONS_ENDPOINT}?${upstreamParams.toString()}`,
-              ncpHeaders,
-            );
-
+            const others = [...ALLOWED_ROUTE_OPTIONS].filter(option => option !== rawOption);
+            const fetchOptions = (options) => {
+              const params = new URLSearchParams(upstreamParams);
+              params.set('option', options.join(':'));
+              return fetchNcpJson(`${NCP_DIRECTIONS_ENDPOINT}?${params}`, ncpHeaders);
+            };
+            const [primary, extra] = await Promise.all([
+              fetchOptions(compare ? [rawOption, ...others.slice(0, 2)] : [rawOption]),
+              compare ? fetchOptions(others.slice(2)).catch(() => null) : null,
+            ]);
+            const { res, text, data } = primary;
             if (!res.ok) {
               return {
                 ok: false,
@@ -1380,13 +1388,24 @@ export default {
             }
 
             const candidate =
-              data.route?.[rawOption]?.[0] ?? Object.values(data.route ?? {})[0]?.[0];
+              data.route?.[rawOption]?.[0];
             if (!candidate || !Array.isArray(candidate.path) || candidate.path.length < 2) {
               return {
                 ok: false,
                 status: 404,
                 payload: { ok: false, error: '탐색된 도로 경로가 없습니다.' },
               };
+            }
+
+            const alternatives = [];
+            if (compare) {
+              const routes = { ...data.route, ...(extra?.data?.code === 0 ? extra.data.route : {}) };
+              for (const option of others) {
+                const points = routes[option]?.[0]?.path;
+                if (!Array.isArray(points) || points.length < 2) continue;
+                if (!points.every(pt => Array.isArray(pt) && Number.isFinite(pt[0]) && Number.isFinite(pt[1]))) continue;
+                alternatives.push({ option, path: points.map(([lng, lat]) => [Number(lng.toFixed(5)), Number(lat.toFixed(5))]) });
+              }
             }
 
             const rawSummary = candidate.summary ?? {};
@@ -1488,6 +1507,7 @@ export default {
               payload: {
                 ok: true,
                 option: rawOption,
+                ...(compare ? { alternatives } : {}),
                 summary: {
                   distance: Number(rawSummary.distance ?? 0),
                   duration: Number(rawSummary.duration ?? 0),

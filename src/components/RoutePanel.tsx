@@ -111,8 +111,58 @@ interface SearchCandidate {
 const ROUTE_OPTION_LABELS: Array<{ id: RouteOption; label: string }> = [
   { id: 'traoptimal', label: '추천' },
   { id: 'trafast', label: '빠른길' },
-  { id: 'traavoidtoll', label: '무료우선' },
+  { id: 'tracomfort', label: '편한길' },
+  { id: 'traavoidtoll', label: '무료 우선' },
+  { id: 'traavoidcaronly', label: '자동차전용도로 회피' },
 ];
+
+function RouteOptionSelect({ value, onChange }: { value: RouteOption; onChange: (option: RouteOption) => void }) {
+  const id = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const position = useCallback(() => {
+    if (!trigger.current || !menu.current) return;
+    const anchor = trigger.current.getBoundingClientRect();
+    const above = window.innerHeight - anchor.bottom < 220 && anchor.top > window.innerHeight - anchor.bottom;
+    Object.assign(menu.current.style, {
+      left: `${Math.max(8, Math.min(anchor.left, window.innerWidth - 190))}px`,
+      top: above ? 'auto' : `${anchor.bottom + 4}px`,
+      bottom: above ? `${window.innerHeight - anchor.top + 4}px` : 'auto',
+      maxHeight: `${Math.max(44, (above ? anchor.top : window.innerHeight - anchor.bottom) - 12)}px`,
+    });
+  }, []);
+  useEffect(() => {
+    if (!open) return;
+    window.addEventListener('scroll', position, true);
+    window.addEventListener('resize', position);
+    return () => {
+      window.removeEventListener('scroll', position, true);
+      window.removeEventListener('resize', position);
+    };
+  }, [open, position]);
+
+  return (
+    <div>
+      <button type="button" className="route-chip route-option-trigger" ref={trigger}
+        aria-label={`경로 기준: ${ROUTE_OPTION_LABELS.find(item => item.id === value)?.label}`}
+        aria-expanded={open} aria-controls={id} popoverTarget={id}>
+        {ROUTE_OPTION_LABELS.find(item => item.id === value)?.label}<ChevronDown size={14} />
+      </button>
+      <div popover="auto" id={id} ref={menu} className="route-option-menu" role="group" aria-label="경로 기준"
+        onBeforeToggle={event => { if (event.newState === 'open') position(); }}
+        onToggle={event => setOpen(event.newState === 'open')}>
+        {ROUTE_OPTION_LABELS.map(({ id: option, label }) => (
+          <button type="button" key={option} aria-pressed={value === option} onClick={() => {
+            menu.current?.hidePopover();
+            trigger.current?.focus();
+            if (option !== value) onChange(option);
+          }}>{label}</button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 interface PointFieldProps {
   role: 'start' | 'goal';
@@ -814,18 +864,7 @@ export function RoutePanel({
           )}
 
           <div className="route-controls-row">
-            <div className="route-chip-group" role="group" aria-label="경로 옵션">
-              {ROUTE_OPTION_LABELS.map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  className={`route-chip ${routeOption === opt.id ? 'selected' : ''}`}
-                  onClick={() => onChangeOption(opt.id)}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
+            <RouteOptionSelect value={routeOption} onChange={onChangeOption} />
 
             <div className="route-action-group">
               {(startPoint || goalPoint || activeRoute || waypoints.length > 0) && (

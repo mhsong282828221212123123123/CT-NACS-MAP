@@ -669,7 +669,7 @@ export function parseSharedRoutePayload(payload: {
 
   const rawOption = payload.ro ?? null;
   const option: RouteOption =
-    rawOption === 'trafast' || rawOption === 'traavoidtoll' || rawOption === 'traoptimal'
+    rawOption === 'tracomfort' || rawOption === 'traavoidcaronly' || rawOption === 'trafast' || rawOption === 'traavoidtoll' || rawOption === 'traoptimal'
       ? rawOption
       : 'traoptimal';
 

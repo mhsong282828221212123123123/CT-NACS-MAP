@@ -744,7 +744,17 @@ export function NaverMap({
       strokeLineJoin: 'round',
       zIndex: 41,
     });
-    routePolylinesRef.current = [outline, innerLine];
+    const alternatives = (activeRoute.alternatives ?? []).map(({ path }) => new maps.Polyline({
+      map,
+      path: path.map(([lng, lat]) => new maps.LatLng(lat, lng)),
+      strokeColor: darkMode ? '#9ca3af' : '#788390',
+      strokeWeight: 5,
+      strokeOpacity: 0.8,
+      strokeLineCap: 'round',
+      strokeLineJoin: 'round',
+      zIndex: 35,
+    }));
+    routePolylinesRef.current = [...alternatives, outline, innerLine];
 
     if (showReach) {
       const bands = [

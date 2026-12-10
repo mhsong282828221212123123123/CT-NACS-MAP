@@ -104,7 +104,7 @@ export interface TeslaConfigInfo {
   regionBase: string;
 }
 
-export type RouteOption = 'traoptimal' | 'trafast' | 'traavoidtoll';
+export type RouteOption = 'traoptimal' | 'trafast' | 'tracomfort' | 'traavoidtoll' | 'traavoidcaronly';
 
 export interface RoutePoint {
   lat: number;
@@ -127,6 +127,7 @@ export interface RouteSection {
 }
 
 export interface ActiveRoute {
+  alternatives?: { option: RouteOption; path: [number, number][] }[];
   option: RouteOption;
   start: RoutePoint;
   goal: RoutePoint;
