@@ -53,11 +53,10 @@ interface RouteShareAction {
   label: string;
   title?: string;
   icon: LucideIcon;
-  color: 'naver' | 'kakao' | 'tmap' | 'share' | 'tesla';
+  color: 'naver' | 'kakao' | 'tmap' | 'share';
   href?: string;
   onClick?: () => void;
   disabled?: boolean;
-  busy?: boolean;
 }
 
 interface RoutePanelProps {
@@ -84,10 +83,6 @@ interface RoutePanelProps {
   userLocation: Coordinates | null;
   stations: NacsStation[];
   apiBase: string;
-  teslaSessionId: string | null;
-  teslaVin?: string;
-  teslaVehicleName?: string;
-  onOpenTeslaSettings: (returnTo?: string) => void;
   onChangeStart: (point: RoutePoint | null) => void;
   onChangeGoal: (point: RoutePoint | null) => void;
   onSwapPoints: () => void;
@@ -438,10 +433,6 @@ export function RoutePanel({
   userLocation,
   stations,
   apiBase,
-  teslaSessionId,
-  teslaVin,
-  teslaVehicleName,
-  onOpenTeslaSettings,
   onChangeStart,
   onChangeGoal,
   onSwapPoints,
@@ -456,13 +447,6 @@ export function RoutePanel({
   onClose,
 }: RoutePanelProps) {
   const [collapsed, setCollapsed] = useState(false);
-  const [teslaShareSending, setTeslaShareSending] = useState(false);
-  const [teslaShareFeedback, setTeslaShareFeedback] = useState<{
-    routeUrl: string;
-    message: string;
-    showSettings?: boolean;
-  } | null>(null);
-  const teslaShareInFlight = useRef(false);
   const [shareDialOpen, setShareDialOpen] = useState(false);
   const shareDialId = useId();
   const shareDialButtonRef = useRef<HTMLButtonElement>(null);
@@ -640,84 +624,6 @@ export function RoutePanel({
   const tollText = evToll ? formatWon(evToll.discountedFare) : '';
   const showRecSection = Boolean(activeRoute && showDetourList);
 
-  const showTeslaShare = Boolean(apiBase && teslaSessionId);
-  const teslaRouteIsCurrent = Boolean(
-    activeRoute && goalPoint &&
-    goalPoint.lat === activeRoute.goal.lat && goalPoint.lng === activeRoute.goal.lng &&
-    waypoints.length === activeRoute.waypoints.length &&
-    waypoints.every((point, index) =>
-      point.lat === activeRoute.waypoints[index].lat && point.lng === activeRoute.waypoints[index].lng,
-    ),
-  );
-  const teslaFeedback = teslaShareFeedback?.routeUrl === mapShareUrl ? teslaShareFeedback : null;
-
-  const shareTeslaRoute = async () => {
-    if (!apiBase || !teslaSessionId || routeLoading || teslaShareInFlight.current) return;
-    if (!effectiveRoute || !teslaRouteIsCurrent) {
-      setTeslaShareFeedback({
-        routeUrl: mapShareUrl,
-        message: '경유지와 도착지를 설정한 뒤 경로를 탐색해 주세요.',
-      });
-      return;
-    }
-    if (effectiveRoute.waypoints.length === 0) {
-      setTeslaShareFeedback({ routeUrl: mapShareUrl, message: '경유지를 한 곳 이상 추가해 주세요.' });
-      return;
-    }
-    if (!teslaVin) {
-      setTeslaShareFeedback({
-        routeUrl: mapShareUrl,
-        message: '설정에서 전송할 Tesla 차량을 선택하고 충전 상태를 불러와 주세요.',
-        showSettings: true,
-      });
-      return;
-    }
-
-    teslaShareInFlight.current = true;
-    setTeslaShareSending(true);
-    setTeslaShareFeedback(null);
-    const points = [...effectiveRoute.waypoints, effectiveRoute.goal].map(({ lat, lng, label }) => (
-      { lat, lng, label }
-    ));
-    try {
-      const response = await fetch(`${apiBase}/tesla/share-route`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Tesla-Session': teslaSessionId },
-        body: JSON.stringify({ vin: teslaVin, points }),
-        signal: AbortSignal.timeout(120000),
-      });
-      const result = await response.json() as {
-        ok?: boolean;
-        code?: string;
-        error?: string;
-        waypointCount?: number;
-      };
-      if (!response.ok || !result.ok) {
-        setTeslaShareFeedback({
-          routeUrl: mapShareUrl,
-          message: result.error ?? 'Tesla 경로 전송에 실패했습니다.',
-          showSettings: result.code === 'reconnect',
-        });
-        return;
-      }
-      if (result.waypointCount !== points.length - 1) {
-        throw new Error('Unexpected waypoint count in Tesla response');
-      }
-      setTeslaShareFeedback({
-        routeUrl: mapShareUrl,
-        message: `${teslaVehicleName || 'Tesla 차량'}가 경유지 ${result.waypointCount}곳과 도착지 전송 요청을 수락했습니다. 차량 내비에서 순서를 확인해 주세요.`,
-      });
-    } catch {
-      setTeslaShareFeedback({
-        routeUrl: mapShareUrl,
-        message: '전송 결과를 확인하지 못했습니다. 다시 보내기 전에 차량 내비를 확인해 주세요.',
-      });
-    } finally {
-      teslaShareInFlight.current = false;
-      setTeslaShareSending(false);
-    }
-  };
-
   const handleShareRoute = async (chooseKakao = false) => {
     if (!primaryShareUrl) return;
     if (chooseKakao && kakaoShare && effectiveRoute) {
@@ -766,17 +672,6 @@ export function RoutePanel({
   };
 
   const shareActions: RouteShareAction[] = [];
-  if (showTeslaShare) {
-    shareActions.push({
-      label: teslaShareSending ? '전송 중' : 'Tesla',
-      title: 'Tesla 경로 공유',
-      icon: teslaShareSending ? Loader2 : Navigation,
-      color: 'tesla',
-      disabled: routeLoading || teslaShareSending,
-      busy: teslaShareSending,
-      onClick: () => void shareTeslaRoute(),
-    });
-  }
   if (effectiveRoute && mobile) {
     shareActions.push(
       { label: '네이버지도', icon: Navigation, color: 'naver', href: buildNaverRouteAppUrl(effectiveRoute) },
@@ -1080,6 +975,86 @@ export function RoutePanel({
             >
               전체 충전소 함께 보기
             </button>
+            {shareActions.length > 0 && (
+              <div className="route-share-actions">
+                <button
+                  type="button"
+                  ref={shareDialButtonRef}
+                  className="route-share-trigger"
+                  aria-expanded={shareDialOpen}
+                  aria-controls={shareDialId}
+                  popoverTarget={shareDialId}
+                >
+                  <Share2 size={17} aria-hidden="true" />
+                  공유
+                </button>
+                <div
+                  id={shareDialId}
+                  ref={sharePopoverRef}
+                  className="route-share-popover"
+                  style={{
+                    '--share-circle-step': `${360 / shareActions.length}deg`,
+                    '--share-arc-step': `${180 / Math.max(1, shareActions.length - 1)}deg`,
+                  } as CSSProperties}
+                  popover="auto"
+                  aria-label="길안내 및 공유"
+                  onBeforeToggle={(event) => {
+                    resetShareDialClosing();
+                    if (event.newState === 'open') positionSharePopover();
+                  }}
+                  onToggle={(event) => setShareDialOpen(event.newState === 'open')}
+                >
+                  <div className="route-share-dial">
+                    <button
+                      type="button"
+                      className="route-share-trigger"
+                      onClick={closeShareDial}
+                    >
+                      <X size={17} aria-hidden="true" />
+                      닫기
+                    </button>
+                    <div ref={shareOptionsRef} className="route-share-options" role="group" aria-label="길안내 및 공유">
+                      {shareActions.map(({ label, title, icon: Icon, color, href, onClick, disabled }, index) => {
+                        const props = {
+                          className: `route-nav-btn ${color}`,
+                          'aria-label': title,
+                          title,
+                          style: {
+                            '--share-index': shareActions.length === 1 ? 0.5 : index,
+                            '--share-delay': `${index * 450 / Math.max(1, shareActions.length - 1)}ms`,
+                          } as CSSProperties,
+                        };
+                        const content = (
+                          <>
+                            <Icon size={15} aria-hidden="true" />
+                            <span>{label}</span>
+                          </>
+                        );
+                        return href ? (
+                          <a key={title ?? label} {...props} href={href} onClick={() => sharePopoverRef.current?.hidePopover()}>{content}</a>
+                        ) : (
+                          <button
+                            key={title ?? label}
+                            {...props}
+                            type="button"
+                            disabled={disabled}
+                            onClick={() => {
+                              onClick?.();
+                              sharePopoverRef.current?.hidePopover();
+                            }}
+                          >
+                            {content}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  {effectiveRoute && ios && !tmapUrl && (
+                    <p className="route-share-feedback route-share-note">아이폰 티맵으로는 경유지 2곳까지 보낼 수 있습니다.</p>
+                  )}
+                </div>
+              </div>
+            )}
             {onRouteCount > 0 && waypoints.length < MAX_ROUTE_WAYPOINTS && (
               <button
                 type="button"
@@ -1090,6 +1065,8 @@ export function RoutePanel({
               </button>
             )}
           </div>
+
+          {shareFeedback && <div className="route-share-feedback" role="status">{shareFeedback}</div>}
 
           {waypoints.length > 0 && (
             <div className="route-waypoints-row">
@@ -1109,103 +1086,6 @@ export function RoutePanel({
               ))}
             </div>
           )}
-        </div>
-      )}
-
-      {shareActions.length > 0 && (
-        <div className="route-share-actions">
-          <button
-            type="button"
-            ref={shareDialButtonRef}
-            className="route-share-trigger"
-            aria-expanded={shareDialOpen}
-            aria-controls={shareDialId}
-            popoverTarget={shareDialId}
-          >
-            <Share2 size={17} aria-hidden="true" />
-            공유
-          </button>
-          <div
-            id={shareDialId}
-            ref={sharePopoverRef}
-            className="route-share-popover"
-            style={{
-              '--share-circle-step': `${360 / shareActions.length}deg`,
-              '--share-arc-step': `${180 / Math.max(1, shareActions.length - 1)}deg`,
-            } as CSSProperties}
-            popover="auto"
-            aria-label="길안내 및 공유"
-            onBeforeToggle={(event) => {
-              resetShareDialClosing();
-              if (event.newState === 'open') positionSharePopover();
-            }}
-            onToggle={(event) => setShareDialOpen(event.newState === 'open')}
-          >
-            <div className="route-share-dial">
-              <button
-                type="button"
-                className="route-share-trigger"
-                onClick={closeShareDial}
-              >
-                <X size={17} aria-hidden="true" />
-                닫기
-              </button>
-              <div ref={shareOptionsRef} className="route-share-options" role="group" aria-label="길안내 및 공유">
-                {shareActions.map(({ label, title, icon: Icon, color, href, onClick, disabled, busy }, index) => {
-                  const props = {
-                    className: `route-nav-btn ${color}`,
-                    'aria-label': title,
-                    title,
-                    style: {
-                      '--share-index': shareActions.length === 1 ? 0.5 : index,
-                      '--share-delay': `${index * 450 / Math.max(1, shareActions.length - 1)}ms`,
-                    } as CSSProperties,
-                  };
-                  const content = (
-                    <>
-                      <Icon size={15} className={busy ? 'spin-icon' : undefined} aria-hidden="true" />
-                      <span>{label}</span>
-                    </>
-                  );
-                  return href ? (
-                    <a key={title ?? label} {...props} href={href} onClick={() => sharePopoverRef.current?.hidePopover()}>{content}</a>
-                  ) : (
-                    <button
-                      key={title ?? label}
-                      {...props}
-                      type="button"
-                      aria-busy={busy}
-                      disabled={disabled}
-                      onClick={() => {
-                        onClick?.();
-                        sharePopoverRef.current?.hidePopover();
-                      }}
-                    >
-                      {content}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-            {effectiveRoute && ios && !tmapUrl && (
-              <p className="route-share-feedback route-share-note">아이폰 티맵으로는 경유지 2곳까지 보낼 수 있습니다.</p>
-            )}
-          </div>
-          {showTeslaShare && teslaFeedback && (
-            <div className="route-share-feedback" role="status">
-              {teslaFeedback.message}
-              {teslaFeedback.showSettings && (
-                <button
-                  type="button"
-                  className="share-more-btn"
-                  onClick={() => onOpenTeslaSettings(mapShareUrl || undefined)}
-                >
-                  Tesla 연결 설정
-                </button>
-              )}
-            </div>
-          )}
-          {shareFeedback && <div className="route-share-feedback" role="status">{shareFeedback}</div>}
         </div>
       )}
 

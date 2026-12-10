@@ -1,6 +1,3 @@
-import { InvalidScope, VehicleOffline, is_key_rejected } from 'tesla-fleet-api';
-import { createSignedRouteVehicle } from './tesla-route.js';
-
 const INFO_ENDPOINT = 'https://apis.data.go.kr/B552584/EvCharger/getChargerInfo';
 const STATUS_ENDPOINT = 'https://apis.data.go.kr/B552584/EvCharger/getChargerStatus';
 
@@ -622,11 +619,6 @@ const TESLA_AUTH_URL = 'https://auth.tesla.com/oauth2/v3/authorize';
 const TESLA_TOKEN_URL = 'https://fleet-auth.prd.vn.cloud.tesla.com/oauth2/v3/token';
 const TESLA_DEFAULT_API_BASE = 'https://fleet-api.prd.na.vn.cloud.tesla.com';
 const TESLA_SCOPE = 'openid offline_access vehicle_device_data';
-const TESLA_ROUTE_SCOPE = 'vehicle_cmds';
-const TESLA_ROUTE_REPLACE = 0;
-const TESLA_ROUTE_PREPEND = 1;
-// Space adjacent navigation commands so the vehicle has time to apply each stop.
-const TESLA_ROUTE_STOP_DELAY_MS = 10000;
 const TESLA_STATE_PREFIX = 'tesla_oauth_state:';
 const TESLA_SESSION_PREFIX = 'tesla_session:';
 const TESLA_PARTNER_REG_PREFIX = 'tesla_partner_registered:';
@@ -657,7 +649,6 @@ function getTeslaConfig(env, requestUrl) {
     appRedirectUrl,
     configured: Boolean(clientId && clientSecret),
     publicKeyConfigured: Boolean(publicKeyPem),
-    routeConfigured: Boolean(clientId && clientSecret),
   };
 }
 
@@ -720,7 +711,6 @@ async function loadValidTeslaSession(env, sessionId, requestUrl) {
       refreshToken: data.refresh_token || session.refreshToken,
       expiresAt: Date.now() + expiresInSec * 1000,
       apiBase: session.apiBase || TESLA_DEFAULT_API_BASE,
-      scope: typeof data.scope === 'string' ? data.scope : session.scope,
     };
     await env.STATUS_KV.put(`${TESLA_SESSION_PREFIX}${sessionId}`, JSON.stringify(updated), {
       expirationTtl: TESLA_SESSION_TTL_SECONDS,
@@ -895,87 +885,6 @@ async function teslaApiFetch(session, env, sessionId, apiPath, init = {}, reques
   }
 
   return result;
-}
-
-async function handleTeslaRouteShare(request, env, url) {
-  const respond = (payload, status = 200) =>
-    jsonResponse(payload, status, request, env, { 'Cache-Control': 'no-store' });
-  const sessionId = normalizeText(request.headers.get('X-Tesla-Session'));
-  const session = await loadValidTeslaSession(env, sessionId, url);
-  if (!session) {
-    return respond({ ok: false, code: 'reconnect', error: 'Tesla 계정을 다시 연결해 주세요.' }, 401);
-  }
-  if (!session.scope?.split(/\s+/).includes(TESLA_ROUTE_SCOPE)) {
-    return respond({
-      ok: false, code: 'reconnect',
-      error: 'Tesla 계정을 다시 연결하고 차량 명령 권한에 동의해 주세요.',
-    }, 403);
-  }
-  const body = await request.json().catch(() => null);
-  const { vin, points } = body ?? {};
-  if (typeof vin !== 'string' || !/^[A-HJ-NPR-Z0-9]{17}$/.test(vin) ||
-      !Array.isArray(points) || points.length < 2 || points.length > 4 ||
-      points.some((p) => !p || !isValidKoreaCoord(p.lat, p.lng) ||
-        typeof p.label !== 'string' || !p.label.trim() || p.label.length > 180)) {
-    return respond({ ok: false, error: '차량과 경유지·도착지를 다시 확인해 주세요.' }, 400);
-  }
-
-  let acceptedCount = 0;
-  const errorResponse = (message, status, code) => respond({
-    ok: false,
-    ...(code ? { code } : {}),
-    acceptedCount,
-    error: acceptedCount
-      ? `${points.length}개 지점 중 ${acceptedCount}개의 수락을 확인했습니다. 차량 내비를 확인해 주세요. ${message}`
-      : message,
-  }, status);
-
-  const privateKey = env.TESLA_PRIVATE_KEY_PEM?.trim();
-  const publicKey = env.TESLA_PUBLIC_KEY_PEM?.trim();
-  if (!privateKey || !publicKey) {
-    return errorResponse('이 차량의 경로 전송에는 서버 서명 키와 Tesla 가상 키 등록이 필요합니다.', 503);
-  }
-
-  let signedVehicle;
-  try {
-    signedVehicle = createSignedRouteVehicle(
-      { ...session, apiBase: session.apiBase || TESLA_DEFAULT_API_BASE }, privateKey, publicKey, vin,
-    );
-  } catch {
-    return errorResponse('서버의 Tesla 차량 명령 서명 키 설정을 확인해 주세요.', 503);
-  }
-
-  try {
-    // Set the destination first, then insert each preceding stop as the next stop.
-    for (let index = points.length - 1; index >= 0; index -= 1) {
-      const point = points[index];
-      const order = index === points.length - 1 ? TESLA_ROUTE_REPLACE : TESLA_ROUTE_PREPEND;
-      const result = (await signedVehicle.navigation_gps_request(point.lat, point.lng, order))?.response;
-      if (result?.result !== true) {
-        if (/asleep|offline|unavailable/i.test(normalizeText(result?.reason))) {
-          return errorResponse('차량이 오프라인이거나 절전 상태입니다. 차량을 깨운 뒤 다시 시도해 주세요.', 409);
-        }
-        return errorResponse('Tesla가 이 지점을 수락하지 않았습니다. 차량 연결과 가상 키를 확인해 주세요.', 502);
-      }
-
-      acceptedCount += 1;
-      if (acceptedCount < points.length) {
-        await new Promise((resolve) => setTimeout(resolve, TESLA_ROUTE_STOP_DELAY_MS));
-      }
-    }
-    return respond({ ok: true, waypointCount: points.length - 1 });
-  } catch (error) {
-    if (error?.status === 401 || error instanceof InvalidScope) {
-      return errorResponse('Tesla 계정을 다시 연결하고 차량 명령 권한에 동의해 주세요.', 403, 'reconnect');
-    }
-    if (error instanceof VehicleOffline) {
-      return errorResponse('차량이 오프라인이거나 절전 상태입니다. 차량을 깨운 뒤 다시 시도해 주세요.', 409);
-    }
-    if (is_key_rejected(error)) {
-      return errorResponse('차량에 Tesla 가상 키를 등록한 뒤 다시 시도해 주세요.', 502);
-    }
-    return errorResponse('전송 결과가 불확실합니다. 재시도 전에 차량 내비를 확인해 주세요.', 502);
-  }
 }
 
 const ROUTE_MAP_URL = 'https://mhsong282828221212123123123.github.io/CT-NACS-MAP/';
@@ -1327,7 +1236,6 @@ export default {
       if (
         request.method === 'POST' &&
         url.pathname !== '/tesla/disconnect' &&
-        url.pathname !== '/tesla/share-route' &&
         url.pathname !== '/share/route'
       ) {
         return jsonResponse({ ok: false, error: 'Method Not Allowed' }, 405, request, env);
@@ -1924,7 +1832,6 @@ export default {
             ok: true,
             configured: cfg.configured,
             publicKeyConfigured: cfg.publicKeyConfigured,
-            routeConfigured: cfg.routeConfigured,
             partnerRegistered,
             redirectUri: cfg.redirectUri,
             publicKeyUrl: `${url.origin}/.well-known/appspecific/com.tesla.3p.public-key.pem`,
@@ -1952,22 +1859,18 @@ export default {
         const rawReturnTo = normalizeText(url.searchParams.get('returnTo'));
         const returnTo = isAllowedReturnUrl(rawReturnTo, env) ? rawReturnTo : cfg.appRedirectUrl;
         const state = randomHex(20);
-        const scope = cfg.routeConfigured ? `${TESLA_SCOPE} ${TESLA_ROUTE_SCOPE}` : TESLA_SCOPE;
         await env.STATUS_KV.put(
           `${TESLA_STATE_PREFIX}${state}`,
-          JSON.stringify({ returnTo, scope }),
+          JSON.stringify({ returnTo }),
           { expirationTtl: TESLA_STATE_TTL_SECONDS },
         );
         const authParams = new URLSearchParams({
           response_type: 'code',
           client_id: cfg.clientId,
           redirect_uri: cfg.redirectUri,
-          scope,
+          scope: TESLA_SCOPE,
           state,
         });
-        if (cfg.routeConfigured) {
-          authParams.set('prompt_missing_scopes', 'true');
-        }
         return Response.redirect(`${TESLA_AUTH_URL}?${authParams.toString()}`, 302);
       }
 
@@ -1979,14 +1882,12 @@ export default {
 
         let returnTo = cfg.appRedirectUrl;
         let stateValid = false;
-        let requestedScope = TESLA_SCOPE;
         if (state && env.STATUS_KV && /^[a-f0-9]{16,128}$/i.test(state)) {
           const stateKey = `${TESLA_STATE_PREFIX}${state}`;
           const stored = await env.STATUS_KV.get(stateKey, { type: 'json' }).catch(() => null);
           await env.STATUS_KV.delete(stateKey).catch(() => {});
           if (stored && typeof stored === 'object') {
             stateValid = true;
-            requestedScope = stored.scope || TESLA_SCOPE;
             if (isAllowedReturnUrl(stored.returnTo, env)) {
               returnTo = stored.returnTo;
             }
@@ -2034,16 +1935,11 @@ export default {
             refreshToken: tokenData.refresh_token || '',
             expiresAt: Date.now() + expiresInSec * 1000,
             apiBase: TESLA_DEFAULT_API_BASE,
-            scope: typeof tokenData.scope === 'string' ? tokenData.scope : requestedScope,
           }),
           { expirationTtl: TESLA_SESSION_TTL_SECONDS },
         );
 
         return Response.redirect(appendHashParam(returnTo, 'tesla_session', sessionId), 302);
-      }
-
-      if (url.pathname === '/tesla/share-route' && request.method === 'POST') {
-        return await handleTeslaRouteShare(request, env, url);
       }
 
       if (url.pathname === '/tesla/vehicles') {

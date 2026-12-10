@@ -53,11 +53,3 @@ npm install
 npm run fetch:nacs   # 환경부 API에서 NACS(09/10)만 추출 -> public/data/nacs.json
 npm run dev          # http://localhost:5173/CT-NACS-MAP/
 ```
-
-## Tesla 경유지 전송
-
-테슬라 계정 연동 후 전송할 차량을 설정에서 선택하고, 경유지가 한 곳 이상 포함된 경로에서 **Tesla 경로 공유**를 누릅니다. 이 버튼은 Tesla 계정 연결 후 경로 화면에 표시됩니다. 기존 계정 연결은 **차량 명령 권한 갱신**을 통해 `vehicle_cmds` 권한에 다시 동의해야 합니다.
-
-Worker는 CT-NACS-MAP의 좌표를 Tesla Fleet API에 순서대로 보냅니다. 첫 경유지가 차량의 기존 경로를 교체하고 나머지 경유지와 최종 목적지를 뒤에 추가합니다. 중간 실패 시 이후 지점의 전송을 중단하며 이미 수락된 지점은 차량 내비에 남을 수 있습니다. Tesla의 명령 수락 응답을 받은 뒤 차량 내비에서 최종 순서를 확인할 수 있습니다.
-
-`npm run build:worker`로 `worker/dist/worker.mjs`를 빌드합니다. 기존 `ct-nacs-status` Worker에 배포할 때 기존 바인딩을 유지하고 `nodejs_compat` 호환 플래그를 활성화해야 합니다. 서명이 필요한 차량에는 기존 `TESLA_PUBLIC_KEY_PEM`과 짝이 되는 `TESLA_PRIVATE_KEY_PEM`을 Worker 시크릿으로 설정하고, 해당 공개 키를 차량 가상 키로 등록해야 합니다.

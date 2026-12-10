@@ -27,7 +27,6 @@ interface TeslaLinkModalProps {
   vehicleState: VehicleChargeState;
   teslaSessionId: string | null;
   oauthNotice?: string | null;
-  oauthReturnTo?: string;
   onChangeDarkMode: (dark: boolean) => void;
   onChangeVehicleState: React.Dispatch<React.SetStateAction<VehicleChargeState>>;
   onClearSession: () => void;
@@ -52,7 +51,6 @@ export function TeslaLinkModal({
   vehicleState,
   teslaSessionId,
   oauthNotice = null,
-  oauthReturnTo,
   onChangeDarkMode,
   onChangeVehicleState,
   onClearSession,
@@ -89,7 +87,6 @@ export function TeslaLinkModal({
           setConfig({
             configured: Boolean(payload.configured),
             publicKeyConfigured: Boolean(payload.publicKeyConfigured),
-            routeConfigured: Boolean(payload.routeConfigured),
             redirectUri: payload.redirectUri,
             publicKeyUrl: payload.publicKeyUrl,
             regionBase: payload.regionBase,
@@ -238,7 +235,7 @@ export function TeslaLinkModal({
 
   const handleStartOAuth = () => {
     if (!apiBase) return;
-    const returnTo = oauthReturnTo ?? window.location.href.split('#')[0];
+    const returnTo = window.location.href.split('#')[0];
     window.location.href = `${apiBase}/tesla/auth-start?returnTo=${encodeURIComponent(returnTo)}`;
   };
 
@@ -407,13 +404,6 @@ export function TeslaLinkModal({
             <dd>연동할 Tesla 계정을 확인하고, 매번 다시 로그인하지 않아도 연결을 유지합니다.</dd>
             <dt>차량 정보</dt>
             <dd>계정의 차량 목록을 표시하고, 선택한 차량의 배터리 잔량·예상 주행거리·충전 상태를 조회합니다.</dd>
-            <dt>차량 명령</dt>
-            <dd>
-              경유지와 목적지를 Tesla 내비로 전송할 때 필요한 권한입니다.
-              {config?.routeConfigured
-                ? ' 경로를 보낼 때 선택한 차량의 내비게이션에만 사용합니다.'
-                : ' 서버에서 경로 전송이 활성화되면 계정 연결 시 요청합니다.'}
-            </dd>
           </dl>
 
           {configLoading ? (
@@ -488,12 +478,6 @@ export function TeslaLinkModal({
                 </div>
               )}
 
-              {config?.routeConfigured && (
-                <button type="button" className="tesla-btn-ghost" onClick={handleStartOAuth}>
-                  <ExternalLink size={13} />
-                  <span>차량 명령 권한 갱신</span>
-                </button>
-              )}
               <button type="button" className="tesla-btn-ghost" onClick={() => void handleDisconnect()}>
                 <Unlink size={13} />
                 <span>연동 해제</span>

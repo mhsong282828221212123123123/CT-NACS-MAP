@@ -2383,13 +2383,27 @@ body,
 }
 
 .route-share-actions {
-  display: grid;
-  gap: 6px;
-  padding: 0 12px 12px;
+  display: inline-flex;
+  margin-inline: auto;
 }
 
 .route-share-actions > .route-share-trigger {
-  justify-self: center;
+  flex-direction: row;
+  width: auto;
+  height: auto;
+  min-height: 30px;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+
+@media (max-width: 360px) {
+  .route-corridor-row {
+    gap: 4px;
+  }
+  .route-corridor-row .route-chip {
+    padding-inline: 6px;
+  }
 }
 
 .route-share-popover {
@@ -2522,9 +2536,6 @@ body,
   cursor: not-allowed;
 }
 
-.route-share-feedback .share-more-btn {
-  margin-inline-start: 6px;
-}
 
 .route-nav-btn.naver {
   background: #03c75a;
@@ -2541,10 +2552,6 @@ body,
   color: #ffffff;
 }
 
-.route-nav-btn.tesla {
-  background: #c21624;
-  color: #ffffff;
-}
 
 .route-nav-btn.share {
   background: #0f172a;
