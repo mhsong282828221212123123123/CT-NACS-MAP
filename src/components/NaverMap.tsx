@@ -37,7 +37,6 @@ interface NaverMapProps {
   contextPin?: Coordinates | null;
   pickTarget?: MapPickTarget;
   onMapPick?: (coords: Coordinates) => void;
-  onAndroidMapLongPress?: (coords: Coordinates) => void;
   onMapContextSelect?: (payload: { coords: Coordinates; offset?: { x: number; y: number } }) => void;
   onAcceptRecommendation?: (rec: RouteRecommendation) => void;
 }
@@ -323,7 +322,6 @@ export function NaverMap({
   contextPin = null,
   pickTarget = null,
   onMapPick,
-  onAndroidMapLongPress,
   onMapContextSelect,
   onAcceptRecommendation,
 }: NaverMapProps) {
@@ -348,8 +346,6 @@ export function NaverMap({
   pickTargetRef.current = pickTarget;
   const onMapPickRef = useRef(onMapPick);
   onMapPickRef.current = onMapPick;
-  const onAndroidMapLongPressRef = useRef(onAndroidMapLongPress);
-  onAndroidMapLongPressRef.current = onAndroidMapLongPress;
   const onMapContextSelectRef = useRef(onMapContextSelect);
   onMapContextSelectRef.current = onMapContextSelect;
   const onAcceptRecommendationRef = useRef(onAcceptRecommendation);
@@ -478,7 +474,7 @@ export function NaverMap({
     };
 
     maps.Event.addListener(map, 'rightclick', handleContextEvent);
-    if (!android || !onAndroidMapLongPressRef.current) {
+    if (!android) {
       maps.Event.addListener(map, 'longtap', handleContextEvent);
     }
   }, [sdkStatus, centerTarget, android]);
@@ -490,41 +486,43 @@ export function NaverMap({
     if (sdkStatus !== 'ready' || !isVisible || !container || !map || !maps ||
         !android) return;
 
-    let press: { touch: Touch; assigned: boolean; timer: number } | null = null;
+    let press: { touch: Touch; handled: boolean; timer: number } | null = null;
     const cancelPress = () => {
       if (press) window.clearTimeout(press.timer);
       press = null;
     };
 
-    const assignDestination = () => {
-      const assign = onAndroidMapLongPressRef.current;
-      if (!press || press.assigned || !assign) return;
+    const openContextMenu = () => {
+      const select = onMapContextSelectRef.current;
+      if (!press || press.handled || !select) return;
       const rect = container.getBoundingClientRect();
       const { clientX, clientY } = press.touch;
       const offset = new maps.Point(clientX - rect.left, clientY - rect.top);
       const coord = map.getProjection?.().fromOffsetToCoord(offset);
       if (!coord) return;
 
-      press.assigned = true;
-      lastContextActionAtRef.current = Date.now();
-      assign({ lat: coord.lat(), lng: coord.lng() });
+      press.handled = true;
+      const now = Date.now();
+      if (now - lastContextActionAtRef.current < 350) return;
+      lastContextActionAtRef.current = now;
+      select({ coords: { lat: coord.lat(), lng: coord.lng() }, offset });
     };
 
     const startPress = (event: TouchEvent) => {
       cancelPress();
-      if (event.touches.length !== 1 || !onAndroidMapLongPressRef.current ||
+      if (event.touches.length !== 1 || !onMapContextSelectRef.current ||
           (event.target instanceof Element && event.target.closest('a, button, input, [role="button"]'))) {
         return;
       }
       press = {
         touch: event.touches[0],
-        assigned: false,
-        timer: window.setTimeout(assignDestination, 500),
+        handled: false,
+        timer: window.setTimeout(openContextMenu, 500),
       };
     };
 
     const movePress = (event: TouchEvent) => {
-      if (!press || press.assigned) return;
+      if (!press || press.handled) return;
       const touch = event.touches[0];
       if (event.touches.length !== 1 || touch.identifier !== press.touch.identifier ||
           Math.hypot(touch.clientX - press.touch.clientX, touch.clientY - press.touch.clientY) > 10) {
@@ -535,12 +533,12 @@ export function NaverMap({
     const handleTouchContextMenu = (event: MouseEvent) => {
       if (!press) return;
       event.preventDefault();
-      assignDestination();
-      if (press.assigned) lastContextActionAtRef.current = Date.now();
+      openContextMenu();
+      if (press.handled) lastContextActionAtRef.current = Date.now();
     };
 
     const endPress = (event: TouchEvent) => {
-      if (press?.assigned) {
+      if (press?.handled) {
         lastContextActionAtRef.current = Date.now();
         if (event.cancelable) event.preventDefault();
       }

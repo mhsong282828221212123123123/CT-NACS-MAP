@@ -895,11 +895,9 @@ export function RoutePanel({
             </div>
 
             <div className="route-hint-text">
-              {android
-                ? '지도를 꾹 눌러 도착지 지정'
-                : mobile
-                  ? '지도를 꾹 눌러 출발·도착지 바로 지정'
-                  : '지도 우클릭으로 출발·도착지 바로 지정'}
+              {mobile
+                ? '지도를 꾹 눌러 출발·도착지 지정'
+                : '지도 우클릭으로 출발·도착지 지정'}
             </div>
           </div>
         )}</Presence>
