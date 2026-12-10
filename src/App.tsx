@@ -1560,9 +1560,12 @@ function App() {
     (nextOption: RouteOption) => {
       if (routeLoading || nextOption === routeOption) return;
       setRouteOption(nextOption);
-      if (activeRoute?.start === routeStart && activeRoute?.goal === routeGoal &&
+      const sameCoordinates = (a: RoutePoint, b: RoutePoint | null) =>
+        a.lat === b?.lat && a.lng === b?.lng;
+      if (activeRoute && routeStart && routeGoal &&
+        sameCoordinates(activeRoute.start, routeStart) && sameCoordinates(activeRoute.goal, routeGoal) &&
         activeRoute.waypoints.length === routeWaypoints.length &&
-        activeRoute.waypoints.every((point, index) => point === routeWaypoints[index])) {
+        activeRoute.waypoints.every((point, index) => sameCoordinates(point, routeWaypoints[index]))) {
         const { alternatives = [], start, goal, waypoints, ...previous } = activeRoute;
         const next = alternatives.find(route => route.option === nextOption && route.summary);
         if (next) {

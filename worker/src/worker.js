@@ -1441,8 +1441,8 @@ export default {
           option: rawOption,
         });
         const compare = url.searchParams.get('compare') === '1';
-        const includeComfort = compare && rawOption !== 'tracomfort';
-        if (includeComfort) cacheParams.set('compare', 'comfort');
+        const alternativeOption = rawOption === 'tracomfort' ? 'traoptimal' : 'tracomfort';
+        if (compare) cacheParams.set('compare', alternativeOption);
         if (waypointTexts.length > 0) {
           cacheParams.set('waypoints', waypointTexts.join('|'));
         }
@@ -1457,7 +1457,7 @@ export default {
             const upstreamParams = new URLSearchParams({
               start: start.text,
               goal: goal.text,
-              option: includeComfort ? `${rawOption}:tracomfort` : rawOption,
+              option: compare ? `${rawOption}:${alternativeOption}` : rawOption,
             });
             if (waypointTexts.length > 0) {
               upstreamParams.set('waypoints', waypointTexts.join('|'));
@@ -1502,10 +1502,10 @@ export default {
               };
             }
 
-            const comfort = includeComfort
-              ? normalizeRouteCandidate(routes?.tracomfort?.[0], 'tracomfort')
+            const alternative = compare
+              ? normalizeRouteCandidate(routes?.[alternativeOption]?.[0], alternativeOption)
               : null;
-            const alternatives = comfort ? [comfort] : undefined;
+            const alternatives = alternative ? [alternative] : undefined;
             return { ok: true, payload: { ok: true, ...selected, alternatives } };
           },
         );

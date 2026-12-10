@@ -749,7 +749,8 @@ export function NaverMap({
       strokeLineJoin: 'round',
       zIndex: 41,
     });
-    const variants = activeRoute.alternatives?.filter(({ option }) => option === 'tracomfort') ?? [];
+    const alternativeOption = activeRoute.option === 'tracomfort' ? 'traoptimal' : 'tracomfort';
+    const variants = activeRoute.alternatives?.filter(({ option }) => option === alternativeOption) ?? [];
     const alternatives = variants.map(({ path, option }) => {
       const line = new maps.Polyline({
         map,
