@@ -1496,19 +1496,31 @@ function App() {
     }
   }, [routeModeOpen, routeStart, userLocation]);
 
+  const requestRouteForNewEndpoints = useCallback(
+    (start: RoutePoint | null, goal: RoutePoint | null) => {
+      setRouteOption('traoptimal');
+      if (start && goal && STATUS_API_BASE) {
+        void requestRoute(start, goal, [], 'traoptimal');
+        return;
+      }
+
+      routeReqSeqRef.current += 1;
+      setRouteLoading(false);
+      setRouteError(null);
+      setActiveRoute(null);
+    },
+    [requestRoute],
+  );
+
   const handleChangeStart = useCallback(
     (point: RoutePoint | null) => {
       setRouteStart(point);
       setRouteWaypoints([]);
       setRecommendations([]);
       setShowRecsManually(false);
-      if (point && routeGoal) {
-        void requestRoute(point, routeGoal, [], routeOption);
-      } else {
-        setActiveRoute(null);
-      }
+      requestRouteForNewEndpoints(point, routeGoal);
     },
-    [routeGoal, routeOption, requestRoute],
+    [routeGoal, requestRouteForNewEndpoints],
   );
 
   const handleChangeGoal = useCallback(
@@ -1517,13 +1529,9 @@ function App() {
       setRouteWaypoints([]);
       setRecommendations([]);
       setShowRecsManually(false);
-      if (routeStart && point) {
-        void requestRoute(routeStart, point, [], routeOption);
-      } else {
-        setActiveRoute(null);
-      }
+      requestRouteForNewEndpoints(routeStart, point);
     },
-    [routeStart, routeOption, requestRoute],
+    [routeStart, requestRouteForNewEndpoints],
   );
 
   const handleSwapRoutePoints = useCallback(() => {
@@ -1534,12 +1542,8 @@ function App() {
     setRouteWaypoints([]);
     setRecommendations([]);
     setShowRecsManually(false);
-    if (nextStart && nextGoal) {
-      void requestRoute(nextStart, nextGoal, [], routeOption);
-    } else {
-      setActiveRoute(null);
-    }
-  }, [routeStart, routeGoal, routeOption, requestRoute]);
+    requestRouteForNewEndpoints(nextStart, nextGoal);
+  }, [routeStart, routeGoal, requestRouteForNewEndpoints]);
 
   const handleRemoveWaypoint = useCallback(
     (index: number) => {
@@ -1589,6 +1593,7 @@ function App() {
     setMapContextPrompt(null);
     setActiveRoute(null);
     setRouteGoal(null);
+    setRouteOption('traoptimal');
     setRouteWaypoints([]);
     setRouteStart(
       userLocation
@@ -1628,9 +1633,7 @@ function App() {
       setRecommendations([]);
       setShowRecsManually(false);
 
-      if (nextStart && nextGoal) {
-        void requestRoute(nextStart, nextGoal, [], routeOption);
-      }
+      requestRouteForNewEndpoints(nextStart, nextGoal);
 
       if (STATUS_API_BASE) {
         fetch(
@@ -1662,7 +1665,7 @@ function App() {
           });
       }
     },
-    [pickTarget, routeStart, routeGoal, userLocation, routeOption, requestRoute],
+    [pickTarget, routeStart, routeGoal, userLocation, requestRouteForNewEndpoints],
   );
 
   const handleMapContextSelect = useCallback(
@@ -1753,17 +1756,14 @@ function App() {
       setRecommendations([]);
       setShowRecsManually(false);
 
-      if (nextStart && nextGoal) {
-        void requestRoute(nextStart, nextGoal, [], routeOption);
-      }
+      requestRouteForNewEndpoints(nextStart, nextGoal);
     },
     [
       mapContextPrompt,
       routeStart,
       routeGoal,
       userLocation,
-      routeOption,
-      requestRoute,
+      requestRouteForNewEndpoints,
     ],
   );
 
@@ -1942,11 +1942,9 @@ function App() {
       if (!routeStart && effectiveStart) {
         setRouteStart(effectiveStart);
       }
-      if (effectiveStart) {
-        void requestRoute(effectiveStart, nextGoal, [], routeOption);
-      }
+      requestRouteForNewEndpoints(effectiveStart, nextGoal);
     },
-    [routeStart, userLocation, routeOption, requestRoute],
+    [routeStart, userLocation, requestRouteForNewEndpoints],
   );
 
   useEffect(() => {
