@@ -1,3 +1,4 @@
+import { Presence } from './Presence';
 import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, ExternalLink, MapPin } from 'lucide-react';
 import type {
@@ -993,9 +994,9 @@ export function NaverMap({
         ref={containerRef}
         className={`map-canvas ${pickTarget ? 'pick-mode' : ''} ${onMapContextSelect ? 'route-context-enabled' : ''} ${darkMode ? 'dark-map' : ''}`}
       />
-      {sdkStatus === 'loading' && (
+      <Presence>{sdkStatus === 'loading' && (
         <div className="map-loading-overlay">네이버 지도를 불러오는 중...</div>
-      )}
+      )}</Presence>
     </div>
   );
 }

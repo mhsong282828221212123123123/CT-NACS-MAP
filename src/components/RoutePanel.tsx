@@ -1,3 +1,4 @@
+import { Presence } from './Presence';
 import type { CSSProperties } from 'react';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
@@ -368,7 +369,7 @@ function PointField({
         </button>
       </div>
 
-      {showDropdown && (
+      <Presence>{showDropdown && (
         <div className="route-candidates" role="listbox">
           {searching && candidates.length === 0 && (
             <div className="route-candidate-notice">장소·주소 검색 중...</div>
@@ -404,7 +405,7 @@ function PointField({
             </button>
           ))}
         </div>
-      )}
+      )}</Presence>
     </div>
   );
 }
@@ -736,7 +737,7 @@ export function RoutePanel({
         </div>
       </div>
 
-      {!collapsed && (
+      <Presence fold>{!collapsed && (
         <div className="route-panel-body">
           <div className="route-points-stack">
             <PointField
@@ -862,9 +863,9 @@ export function RoutePanel({
                 : '지도 우클릭으로 출발·도착지 바로 지정'}
           </div>
         </div>
-      )}
+      )}</Presence>
 
-      {routeError && <div className="route-error-bar">{routeError}</div>}
+      <Presence>{routeError && <div className="route-error-bar">{routeError}</div>}</Presence>
 
       {activeRoute && (
         <div className="route-summary-footer">
@@ -940,9 +941,9 @@ export function RoutePanel({
                   {activeRoute.summary.distance > rangeAdvice.estRangeKm * 1000 &&
                     ` · 출발 후 약 ${rangeAdvice.estRangeKm}km부터 빨강 (예상 배터리 0% 이후)`}
                 </small>
-                {vehicleRefreshNote && (
+                <Presence>{vehicleRefreshNote && (
                   <small className="route-range-note">{vehicleRefreshNote}</small>
-                )}
+                )}</Presence>
               </div>
               {canRefreshVehicle && onRefreshVehicle && (
                 <button
@@ -1065,7 +1066,7 @@ export function RoutePanel({
             )}
           </div>
 
-          {shareFeedback && <div className="route-share-feedback" role="status">{shareFeedback}</div>}
+          <Presence>{shareFeedback && <div className="route-share-feedback" role="status">{shareFeedback}</div>}</Presence>
 
           {waypoints.length > 0 && (
             <div className="route-waypoints-row">
@@ -1088,7 +1089,7 @@ export function RoutePanel({
         </div>
       )}
 
-      {showRecSection && (
+      <Presence fold>{showRecSection && (
         <div className="desktop-route-detours">
           <RouteDetourList
             onRouteCount={onRouteCount}
@@ -1097,7 +1098,7 @@ export function RoutePanel({
             onAcceptRecommendation={onAcceptRecommendation}
           />
         </div>
-      )}
+      )}</Presence>
     </section>
   );
 }

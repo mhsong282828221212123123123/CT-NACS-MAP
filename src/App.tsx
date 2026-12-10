@@ -1,3 +1,4 @@
+import { Presence } from './components/Presence';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronDown,
@@ -2042,7 +2043,7 @@ function App() {
         </div>
       </header>
 
-      {(dataset?.isSample || showLocationNotice || dataError) && (
+      <Presence>{(dataset?.isSample || showLocationNotice || dataError) && (
         <div className="notice-strip">
           {dataset?.isSample && (
             <div className="notice-pill sample">
@@ -2075,7 +2076,7 @@ function App() {
             </div>
           )}
         </div>
-      )}
+      )}</Presence>
 
       <main className={`main-layout ${listCollapsed ? 'map-wide' : ''}`}>
         {listCollapsed && (
@@ -2084,7 +2085,7 @@ function App() {
           </button>
         )}
         <aside className={`sidebar ${mobileView === 'list' ? 'mobile-visible' : ''}`}>
-          <div className={`search-filter-box ${!filtersExpanded ? 'filters-collapsed' : ''}`}>
+          <div className="search-filter-box">
               <div className="explorer-heading">
                 <h2>충전소 찾기</h2>
                 <button className="explorer-fold" aria-label="목록 접고 지도 넓게 보기"
@@ -2109,79 +2110,83 @@ function App() {
                 onClick={() => setFilters({ ...DEFAULT_FILTERS, query: filters.query })}>필터 초기화</button>}
             </div>
 
-            <div className="chip-row">
-              {(
-                [
-                  { id: 'all', label: '전체 NACS' },
-                  { id: '09', label: 'NACS 전용(09)' },
-                  { id: '10', label: 'DC콤보+NACS(10)' },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  className={`chip ${filters.type === opt.id ? 'selected' : ''}`}
-                  onClick={() => setFilters((prev) => ({ ...prev, type: opt.id }))}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
+            <Presence fold>{filtersExpanded && (
+              <div className="filter-options">
+                <div className="chip-row">
+                  {(
+                    [
+                      { id: 'all', label: '전체 NACS' },
+                      { id: '09', label: 'NACS 전용(09)' },
+                      { id: '10', label: 'DC콤보+NACS(10)' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      className={`chip ${filters.type === opt.id ? 'selected' : ''}`}
+                      onClick={() => setFilters((prev) => ({ ...prev, type: opt.id }))}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
 
-            <div className="chip-row">
-              <button
-                type="button"
-                className={`chip chip-tesla ${filters.onlySupercharger ? 'selected' : ''}`}
-                onClick={() =>
-                  setFilters((prev) => ({
-                    ...prev,
-                    onlySupercharger: !prev.onlySupercharger,
-                    excludeSupercharger: false,
-                  }))
-                }
-              >
-                슈퍼차저만
-              </button>
-              <button
-                type="button"
-                className={`chip ${filters.excludeSupercharger ? 'selected' : ''}`}
-                onClick={() =>
-                  setFilters((prev) => ({
-                    ...prev,
-                    excludeSupercharger: !prev.excludeSupercharger,
-                    onlySupercharger: false,
-                  }))
-                }
-              >
-                슈퍼차저 제외
-              </button>
-              <button
-                type="button"
-                className={`chip ${filters.onlyAvailable ? 'selected' : ''}`}
-                onClick={() =>
-                  setFilters((prev) => ({ ...prev, onlyAvailable: !prev.onlyAvailable }))
-                }
-              >
-                충전대기만
-              </button>
-              <button
-                type="button"
-                className={`chip ${filters.onlyFreeParking ? 'selected' : ''}`}
-                onClick={() =>
-                  setFilters((prev) => ({ ...prev, onlyFreeParking: !prev.onlyFreeParking }))
-                }
-              >
-                무료주차
-              </button>
-              <button
-                type="button"
-                className={`chip ${filters.onlyPublic ? 'selected' : ''}`}
-                onClick={() => setFilters((prev) => ({ ...prev, onlyPublic: !prev.onlyPublic }))}
-              >
-                외부인 개방
-              </button>
+                <div className="chip-row">
+                  <button
+                    type="button"
+                    className={`chip chip-tesla ${filters.onlySupercharger ? 'selected' : ''}`}
+                    onClick={() =>
+                      setFilters((prev) => ({
+                        ...prev,
+                        onlySupercharger: !prev.onlySupercharger,
+                        excludeSupercharger: false,
+                      }))
+                    }
+                  >
+                    슈퍼차저만
+                  </button>
+                  <button
+                    type="button"
+                    className={`chip ${filters.excludeSupercharger ? 'selected' : ''}`}
+                    onClick={() =>
+                      setFilters((prev) => ({
+                        ...prev,
+                        excludeSupercharger: !prev.excludeSupercharger,
+                        onlySupercharger: false,
+                      }))
+                    }
+                  >
+                    슈퍼차저 제외
+                  </button>
+                  <button
+                    type="button"
+                    className={`chip ${filters.onlyAvailable ? 'selected' : ''}`}
+                    onClick={() =>
+                      setFilters((prev) => ({ ...prev, onlyAvailable: !prev.onlyAvailable }))
+                    }
+                  >
+                    충전대기만
+                  </button>
+                  <button
+                    type="button"
+                    className={`chip ${filters.onlyFreeParking ? 'selected' : ''}`}
+                    onClick={() =>
+                      setFilters((prev) => ({ ...prev, onlyFreeParking: !prev.onlyFreeParking }))
+                    }
+                  >
+                    무료주차
+                  </button>
+                  <button
+                    type="button"
+                    className={`chip ${filters.onlyPublic ? 'selected' : ''}`}
+                    onClick={() => setFilters((prev) => ({ ...prev, onlyPublic: !prev.onlyPublic }))}
+                  >
+                    외부인 개방
+                  </button>
 
-            </div>
+                </div>
+              </div>
+            )}</Presence>
           </div>
 
           <div className="explorer-results">검색 결과 <strong>{stationsWithDistance.length}곳</strong></div>
@@ -2290,7 +2295,7 @@ function App() {
             onAcceptRecommendation={handleAcceptRecommendation}
           />
 
-          {routeModeOpen && (
+          <Presence>{routeModeOpen && (
             <RoutePanel
               startPoint={routeStart}
               goalPoint={routeGoal}
@@ -2335,9 +2340,9 @@ function App() {
               onClearRoute={handleClearRoute}
               onClose={handleToggleRouteMode}
             />
-          )}
+          )}</Presence>
 
-          {routeModeOpen && pickTarget && (
+          <Presence>{routeModeOpen && pickTarget && (
             <div className="route-pick-banner" role="status">
               <span>
                 지도에서{' '}
@@ -2348,9 +2353,9 @@ function App() {
                 취소
               </button>
             </div>
-          )}
+          )}</Presence>
 
-          {mapContextPrompt && (
+          <Presence>{mapContextPrompt && (
             <div
               className="route-context-menu"
               role="dialog"
@@ -2407,9 +2412,9 @@ function App() {
                 </button>
               </div>
             </div>
-          )}
+          )}</Presence>
 
-          {routeModeOpen &&
+          <Presence>{routeModeOpen &&
             activeRoute &&
             (onRouteStations.length > 0 || showDetourList) &&
             !selectedStation &&
@@ -2445,16 +2450,16 @@ function App() {
                   </button>
                 </div>
 
-                {!mobileOnRouteCollapsed && (
+                <Presence fold>{!mobileOnRouteCollapsed && (
                   <div className="mobile-onroute-list">
-                    {showDetourList && (
+                    <Presence fold>{showDetourList && (
                       <RouteDetourList
                         onRouteCount={onRouteCount}
                         recommendations={visibleDetours}
                         recLoading={recLoading}
                         onAcceptRecommendation={handleAcceptRecommendation}
                       />
-                    )}
+                    )}</Presence>
                     {onRouteStations.map((station) => {
                       const isTesla = isTeslaStation(station);
                       const isWp = routeWaypoints.some((wp) => wp.statId === station.statId);
@@ -2527,11 +2532,11 @@ function App() {
                     })}
 
                   </div>
-                )}
+                )}</Presence>
               </section>
-            )}
+            )}</Presence>
 
-          {selectedStation && (
+          <Presence>{selectedStation && (
             <StationDetail
               station={selectedStation}
               statusUpdatedAt={dataset?.statusUpdatedAt || dataset?.updatedAt}
@@ -2545,7 +2550,7 @@ function App() {
               onToggleWaypoint={handleToggleStationWaypoint}
               onSetAsGoal={handleSetStationAsGoal}
             />
-          )}
+          )}</Presence>
         </section>
       </main>
       <nav className="explorer-dock" aria-label="탐색 메뉴">
@@ -2558,7 +2563,7 @@ function App() {
           <Route />경로 탐색</button>
       </nav>
 
-      {analyticsConsent === 'unset' && (
+      <Presence>{analyticsConsent === 'unset' && (
         <aside
           className="consent-banner no-footer"
           role="region"
@@ -2588,9 +2593,9 @@ function App() {
             </button>
           </div>
         </aside>
-      )}
+      )}</Presence>
 
-      {showIosInstallGuide && (
+      <Presence>{showIosInstallGuide && (
         <div
           className="disclaimer-modal-backdrop"
           role="dialog"
@@ -2623,9 +2628,9 @@ function App() {
             </ul>
           </div>
         </div>
-      )}
+      )}</Presence>
 
-      {pendingWaypoint && (
+      <Presence>{pendingWaypoint && (
         <WaypointWarningToast
           stationName={pendingWaypoint.stationName}
           band={pendingWaypoint.warning.band}
@@ -2636,9 +2641,9 @@ function App() {
             if (pendingWaypoint.route === activeRoute) pendingWaypoint.apply();
           }}
         />
-      )}
+      )}</Presence>
 
-      {showTeslaModal && (
+      <Presence>{showTeslaModal && (
         <TeslaLinkModal
           apiBase={STATUS_API_BASE}
           darkMode={darkMode}
@@ -2709,7 +2714,7 @@ function App() {
             </ul>
           </details>
         </TeslaLinkModal>
-      )}
+      )}</Presence>
     </div>
   );
 }

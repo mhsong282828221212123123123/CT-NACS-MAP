@@ -1,3 +1,4 @@
+import { Presence } from './Presence';
 import { useCallback, useEffect, useId, useState } from 'react';
 import {
   BatteryCharging,
@@ -399,12 +400,14 @@ export function TeslaLinkModal({
               권한 안내
             </button>
           </div>
-          <dl id={permissionsId} className="tesla-permissions" hidden={!showPermissions}>
+          <Presence fold>{showPermissions && (
+            <dl id={permissionsId} className="tesla-permissions">
             <dt>계정 확인 및 연결 유지</dt>
             <dd>연동할 Tesla 계정을 확인하고, 매번 다시 로그인하지 않아도 연결을 유지합니다.</dd>
             <dt>차량 정보</dt>
             <dd>계정의 차량 목록을 표시하고, 선택한 차량의 배터리 잔량·예상 주행거리·충전 상태를 조회합니다.</dd>
-          </dl>
+            </dl>
+          )}</Presence>
 
           {configLoading ? (
             <p className="tesla-muted">
@@ -502,8 +505,8 @@ export function TeslaLinkModal({
             </div>
           )}
 
-          {apiError && <div className="tesla-feedback error">{apiError}</div>}
-          {apiInfo && <div className="tesla-feedback info">{apiInfo}</div>}
+          <Presence>{apiError && <div className="tesla-feedback error">{apiError}</div>}</Presence>
+          <Presence>{apiInfo && <div className="tesla-feedback info">{apiInfo}</div>}</Presence>
         </section>
         {children}
         <a className="settings-guide-link"

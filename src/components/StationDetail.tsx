@@ -1,3 +1,4 @@
+import { Presence } from './Presence';
 import { useEffect, useState } from 'react';
 import {
   ChevronDown,
@@ -262,9 +263,9 @@ export function StationDetail({
             </button>
           </div>
 
-          {shareFeedback && <div className="share-feedback">{shareFeedback}</div>}
+          <Presence>{shareFeedback && <div className="share-feedback">{shareFeedback}</div>}</Presence>
 
-          {showMoreApps && (
+          <Presence fold>{showMoreApps && (
             <div className="share-more-grid">
               <a
                 className="nav-btn nav-naver"
@@ -294,7 +295,7 @@ export function StationDetail({
                 <Navigation size={14} /> 구글지도
               </a>
             </div>
-          )}
+          )}</Presence>
         </div>
       )}
 

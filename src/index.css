@@ -4027,7 +4027,7 @@ body,
   cursor: pointer;
 }
 .explorer-heading button strong { color: var(--explorer-accent); }
-.explorer-ui .filters-collapsed .chip-row { display: none; }
+.filter-options { display: flex; flex-direction: column; gap: 10px; }
 .explorer-ui .search-input-wrap { min-height: 44px; box-sizing: border-box; }
 .explorer-ui .search-input-wrap:focus-within { outline: 2px solid var(--explorer-accent); }
 .explorer-ui .chip { min-height: 36px; }
@@ -4137,8 +4137,17 @@ body,
     overflow: hidden;
     box-shadow: 0 4px 16px #10271a0c;
   }
-  .explorer-ui .sidebar { width: clamp(310px, 29vw, 430px); }
-  .explorer-ui .map-wide .sidebar { display: none; }
+  .explorer-ui .sidebar {
+    width: clamp(310px, 29vw, 430px);
+    transition: width 200ms ease-in-out, visibility 0s;
+  }
+  .explorer-ui .map-wide { column-gap: 0; }
+  .explorer-ui .map-wide .sidebar {
+    width: 0;
+    border-inline-width: 0;
+    visibility: hidden;
+    transition: width 200ms ease-in-out, visibility 0s 200ms;
+  }
   .explorer-reopen { display: inline-flex; position: absolute; top: 24px; left: 24px; z-index: 12; }
 }
 @media (max-width: 820px) {
@@ -4355,7 +4364,7 @@ body,
     flex-shrink: 0;
   }
 
-  .mobile-onroute-list > .route-rec-section {
+  .mobile-onroute-list .route-rec-section {
     flex-shrink: 0;
     border-radius: 0;
   }
@@ -4373,4 +4382,18 @@ body,
     background: #402b1c;
     color: #fed7aa;
   }
+}
+
+@supports (interpolate-size: allow-keywords) {
+  .settings-legal::details-content {
+    interpolate-size: allow-keywords;
+    height: 0;
+    overflow: hidden;
+    transition: height 200ms ease-in-out, content-visibility 200ms allow-discrete;
+  }
+  .settings-legal[open]::details-content { height: auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .explorer-ui .main-layout .sidebar, .settings-legal::details-content { transition: none; }
 }
