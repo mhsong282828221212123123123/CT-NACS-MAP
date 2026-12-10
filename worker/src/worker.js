@@ -1441,7 +1441,8 @@ export default {
           option: rawOption,
         });
         const compare = url.searchParams.get('compare') === '1';
-        if (compare) cacheParams.set('compare', '1');
+        const includeComfort = compare && rawOption !== 'tracomfort';
+        if (includeComfort) cacheParams.set('compare', 'comfort');
         if (waypointTexts.length > 0) {
           cacheParams.set('waypoints', waypointTexts.join('|'));
         }
@@ -1456,23 +1457,16 @@ export default {
             const upstreamParams = new URLSearchParams({
               start: start.text,
               goal: goal.text,
-              option: rawOption,
+              option: includeComfort ? `${rawOption}:tracomfort` : rawOption,
             });
             if (waypointTexts.length > 0) {
               upstreamParams.set('waypoints', waypointTexts.join('|'));
             }
 
-            const others = [...ALLOWED_ROUTE_OPTIONS].filter(option => option !== rawOption);
-            const fetchOptions = (options) => {
-              const params = new URLSearchParams(upstreamParams);
-              params.set('option', options.join(':'));
-              return fetchNcpJson(`${NCP_DIRECTIONS_ENDPOINT}?${params}`, ncpHeaders);
-            };
-            const [primary, extra] = await Promise.all([
-              fetchOptions(compare ? [rawOption, ...others.slice(0, 2)] : [rawOption]),
-              compare ? fetchOptions(others.slice(2)).catch(() => null) : null,
-            ]);
-            const { res, text, data } = primary;
+            const { res, text, data } = await fetchNcpJson(
+              `${NCP_DIRECTIONS_ENDPOINT}?${upstreamParams}`,
+              ncpHeaders,
+            );
             if (!res.ok) {
               return {
                 ok: false,
@@ -1498,8 +1492,8 @@ export default {
               };
             }
 
-            const routes = { ...data.route, ...(extra?.data?.code === 0 ? extra.data.route : {}) };
-            const selected = normalizeRouteCandidate(routes[rawOption]?.[0], rawOption);
+            const routes = data.route;
+            const selected = normalizeRouteCandidate(routes?.[rawOption]?.[0], rawOption);
             if (!selected) {
               return {
                 ok: false,
@@ -1508,9 +1502,10 @@ export default {
               };
             }
 
-            const alternatives = compare
-              ? others.map(option => normalizeRouteCandidate(routes[option]?.[0], option)).filter(Boolean)
-              : undefined;
+            const comfort = includeComfort
+              ? normalizeRouteCandidate(routes?.tracomfort?.[0], 'tracomfort')
+              : null;
+            const alternatives = comfort ? [comfort] : undefined;
             return { ok: true, payload: { ok: true, ...selected, alternatives } };
           },
         );
