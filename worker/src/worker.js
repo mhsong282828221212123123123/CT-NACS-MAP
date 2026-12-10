@@ -1,3 +1,4 @@
+import { InvalidScope, VehicleOffline, is_key_rejected } from 'tesla-fleet-api';
 import { createSignedRouteVehicle } from './tesla-route.js';
 
 const INFO_ENDPOINT = 'https://apis.data.go.kr/B552584/EvCharger/getChargerInfo';
@@ -623,7 +624,7 @@ const TESLA_DEFAULT_API_BASE = 'https://fleet-api.prd.na.vn.cloud.tesla.com';
 const TESLA_SCOPE = 'openid offline_access vehicle_device_data';
 const TESLA_ROUTE_SCOPE = 'vehicle_cmds';
 const TESLA_ROUTE_REPLACE = 0;
-const TESLA_ROUTE_APPEND = 2;
+const TESLA_ROUTE_PREPEND = 1;
 // Space adjacent navigation commands so the vehicle has time to apply each stop.
 const TESLA_ROUTE_STOP_DELAY_MS = 10000;
 const TESLA_STATE_PREFIX = 'tesla_oauth_state:';
@@ -919,50 +920,39 @@ async function handleTeslaRouteShare(request, env, url) {
     return respond({ ok: false, error: '차량과 경유지·도착지를 다시 확인해 주세요.' }, 400);
   }
 
-  let signedVehicle = null;
   let acceptedCount = 0;
   const errorResponse = (message, status, code) => respond({
     ok: false,
     ...(code ? { code } : {}),
     acceptedCount,
     error: acceptedCount
-      ? `${points.length}개 지점 중 ${acceptedCount}개만 Tesla가 수락했습니다. 차량 내비를 확인해 주세요. ${message}`
+      ? `${points.length}개 지점 중 ${acceptedCount}개의 수락을 확인했습니다. 차량 내비를 확인해 주세요. ${message}`
       : message,
   }, status);
 
+  const privateKey = env.TESLA_PRIVATE_KEY_PEM?.trim();
+  const publicKey = env.TESLA_PUBLIC_KEY_PEM?.trim();
+  if (!privateKey || !publicKey) {
+    return errorResponse('이 차량의 경로 전송에는 서버 서명 키와 Tesla 가상 키 등록이 필요합니다.', 503);
+  }
+
+  let signedVehicle;
   try {
-    for (const [index, point] of points.entries()) {
-      const order = index === 0 ? TESLA_ROUTE_REPLACE : TESLA_ROUTE_APPEND;
-      let result;
-      let status;
-      if (signedVehicle) {
-        result = (await signedVehicle.navigation_gps_request(point.lat, point.lng, order))?.response;
-      } else {
-        const call = await teslaApiFetch(session, env, sessionId,
-          `/api/1/vehicles/${vin}/command/navigation_gps_request`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ lat: point.lat, lon: point.lng, order }),
-          });
-        status = call.res.status;
-        if (status === 401 || /(?:insufficient|missing).{0,30}scope|vehicle_cmds/i.test(call.text)) {
-          return errorResponse('Tesla 계정을 다시 연결하고 차량 명령 권한에 동의해 주세요.', 403, 'reconnect');
-        }
-        if (call.res.ok) result = call.data?.response;
-        if (result?.result !== true && /vehicle command protocol required|signed command required/i.test(call.text)) {
-          const privateKey = env.TESLA_PRIVATE_KEY_PEM?.trim();
-          const publicKey = env.TESLA_PUBLIC_KEY_PEM?.trim();
-          if (!privateKey || !publicKey) {
-            return errorResponse('이 차량의 경로 전송에는 서버 서명 키와 Tesla 가상 키 등록이 필요합니다.', 503);
-          }
-          signedVehicle = createSignedRouteVehicle(
-            { ...session, apiBase: call.host }, privateKey, publicKey, vin,
-          );
-          result = (await signedVehicle.navigation_gps_request(point.lat, point.lng, order))?.response;
-        }
-      }
+    signedVehicle = createSignedRouteVehicle(
+      { ...session, apiBase: session.apiBase || TESLA_DEFAULT_API_BASE }, privateKey, publicKey, vin,
+    );
+  } catch {
+    return errorResponse('서버의 Tesla 차량 명령 서명 키 설정을 확인해 주세요.', 503);
+  }
+
+  try {
+    // Set the destination first, then insert each preceding stop as the next stop.
+    for (let index = points.length - 1; index >= 0; index -= 1) {
+      const point = points[index];
+      const order = index === points.length - 1 ? TESLA_ROUTE_REPLACE : TESLA_ROUTE_PREPEND;
+      const result = (await signedVehicle.navigation_gps_request(point.lat, point.lng, order))?.response;
       if (result?.result !== true) {
-        if (status === 408 || /asleep|offline|unavailable/i.test(normalizeText(result?.reason))) {
+        if (/asleep|offline|unavailable/i.test(normalizeText(result?.reason))) {
           return errorResponse('차량이 오프라인이거나 절전 상태입니다. 차량을 깨운 뒤 다시 시도해 주세요.', 409);
         }
         return errorResponse('Tesla가 이 지점을 수락하지 않았습니다. 차량 연결과 가상 키를 확인해 주세요.', 502);
@@ -974,7 +964,16 @@ async function handleTeslaRouteShare(request, env, url) {
       }
     }
     return respond({ ok: true, waypointCount: points.length - 1 });
-  } catch {
+  } catch (error) {
+    if (error?.status === 401 || error instanceof InvalidScope) {
+      return errorResponse('Tesla 계정을 다시 연결하고 차량 명령 권한에 동의해 주세요.', 403, 'reconnect');
+    }
+    if (error instanceof VehicleOffline) {
+      return errorResponse('차량이 오프라인이거나 절전 상태입니다. 차량을 깨운 뒤 다시 시도해 주세요.', 409);
+    }
+    if (is_key_rejected(error)) {
+      return errorResponse('차량에 Tesla 가상 키를 등록한 뒤 다시 시도해 주세요.', 502);
+    }
     return errorResponse('전송 결과가 불확실합니다. 재시도 전에 차량 내비를 확인해 주세요.', 502);
   }
 }
