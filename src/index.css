@@ -2407,7 +2407,7 @@ body,
 }
 
 .route-share-popover {
-  --share-radius: 82px;
+  --share-radius: 56px;
   --share-start: -90deg;
   --share-step: var(--share-circle-step);
   position: fixed;
@@ -2426,16 +2426,12 @@ body,
   pointer-events: none;
 }
 
-.route-share-popover[data-compact-arc] {
-  --share-radius: 110px;
-  --share-start: var(--share-arc-start);
-  --share-step: var(--share-arc-step);
-}
-
-.route-share-popover[data-open-down] {
-  --share-radius: var(--share-fan-radius);
-  --share-start: 20deg;
-  --share-step: var(--share-fan-step);
+.route-corridor-row .route-kakao-direct {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #fee500;
+  color: #191919;
 }
 
 .route-share-dial {
@@ -2503,8 +2499,8 @@ body,
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 54px;
-  height: 54px;
+  width: 50px;
+  height: 50px;
   transform: var(--share-position);
   pointer-events: auto;
   animation: route-share-spread 550ms cubic-bezier(.2, .75, .25, 1) var(--share-delay) both;
@@ -2519,7 +2515,11 @@ body,
 @keyframes route-share-spread {
   from {
     opacity: 0;
-    transform: translate(-50%, -50%) rotate(var(--share-angle)) translateX(0) rotate(calc(-1 * var(--share-angle))) scale(.65);
+    transform: translate(-50%, -50%) rotate(calc(var(--share-angle) - 42deg)) translateX(0) rotate(calc(42deg - var(--share-angle))) scale(.65);
+  }
+  58% {
+    opacity: .9;
+    transform: translate(-50%, -50%) rotate(calc(var(--share-angle) - 27deg)) translateX(calc(var(--share-radius) * .74)) rotate(calc(27deg - var(--share-angle))) scale(.86);
   }
   to {
     opacity: 1;

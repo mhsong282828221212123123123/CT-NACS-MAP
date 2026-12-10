@@ -465,26 +465,12 @@ export function RoutePanel({
     const popover = sharePopoverRef.current;
     if (!trigger || !popover) return;
 
-    const { clientWidth, clientHeight } = document.documentElement;
+    const { clientHeight } = document.documentElement;
     const anchor = trigger.getBoundingClientRect();
     const centerX = anchor.left + anchor.width / 2;
     const centerY = anchor.top + anchor.height / 2;
-    // Near the viewport edge, open a half-circle toward the available space.
-    const nearest = [
-      { room: centerY, start: 0 },
-      { room: clientHeight - centerY, start: -180 },
-      { room: centerX, start: -90 },
-      { room: clientWidth - centerX, start: 90 },
-    ].reduce((a, b) => a.room < b.room ? a : b);
-
     popover.style.left = `${centerX}px`;
     popover.style.top = `${centerY}px`;
-    popover.style.setProperty('--share-arc-start', `${nearest.start}deg`);
-    popover.toggleAttribute('data-compact-arc', nearest.room < 114);
-    const fanRadius = Math.min(132, (Math.min(centerX, clientWidth - centerX) - 32) / Math.cos(Math.PI / 9));
-    const openDown = clientWidth <= 700 && fanRadius >= 116 && clientHeight - centerY >= fanRadius + 44;
-    popover.toggleAttribute('data-open-down', openDown);
-    popover.style.setProperty('--share-fan-radius', `${fanRadius}px`);
     popover.toggleAttribute('data-note-above', clientHeight - centerY < 150);
   }, []);
 
@@ -979,7 +965,12 @@ export function RoutePanel({
             >
               전체 충전소<span className="route-corridor-detail"> 함께 보기</span>
             </button>
-            {shareActions.length > 0 && (
+            {!mobile && effectiveRoute && (
+              <button type="button" className="route-chip route-kakao-direct" onClick={() => void handleShareRoute(true)}>
+                <MessageCircle size={15} aria-hidden="true" /> 카카오톡
+              </button>
+            )}
+            {mobile && shareActions.length > 0 && (
               <div className="route-share-actions">
                 <button
                   type="button"
@@ -998,9 +989,7 @@ export function RoutePanel({
                   ref={sharePopoverRef}
                   className="route-share-popover"
                   style={{
-                    '--share-fan-step': `${140 / Math.max(1, shareActions.length - 1)}deg`,
                     '--share-circle-step': `${360 / shareActions.length}deg`,
-                    '--share-arc-step': `${180 / Math.max(1, shareActions.length - 1)}deg`,
                   } as CSSProperties}
                   popover="auto"
                   aria-label="길안내 및 공유"
