@@ -1,4 +1,4 @@
-import type { ActiveRoute } from '../types';
+import type { ActiveRoute, Coordinates } from '../types';
 import { MAX_ROUTE_WAYPOINTS } from './route';
 
 const KAKAO_SDK_URL = 'https://t1.kakaocdn.net/kakao_js_sdk/2.7.9/kakao.min.js';
@@ -128,4 +128,39 @@ export async function createShortRouteShareUrl(
 
 export function buildSmsShareUrl(title: string, url: string, ios: boolean): string {
   return `sms:${ios ? '&' : '?'}body=${encodeURIComponent(`${title}\n${url}`)}`;
+}
+
+export function formatTeslaCoordinates(point: Coordinates): string {
+  return `${Number(point.lat.toFixed(6))}, ${Number(point.lng.toFixed(6))}`;
+}
+
+export function shareCoordinatesToTesla(
+  point: Coordinates,
+  onFeedback?: (message: string) => void,
+): void {
+  const coords = formatTeslaCoordinates(point);
+  const copyFallback = () => {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(coords).then(
+        () => onFeedback?.('좌표가 복사되었습니다.'),
+        () => onFeedback?.('좌표를 복사하지 못했습니다.'),
+      );
+      return;
+    }
+    onFeedback?.('좌표를 복사하지 못했습니다.');
+  };
+
+  if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+    try {
+      void navigator.share({ text: coords }).catch((err: unknown) => {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        copyFallback();
+      });
+      return;
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
+    }
+  }
+
+  copyFallback();
 }

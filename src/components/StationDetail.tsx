@@ -9,7 +9,6 @@ import {
   Navigation,
   Phone,
   PlugZap,
-  Share2,
   X,
   Zap,
 } from 'lucide-react';
@@ -27,6 +26,7 @@ import {
   isMobileDevice,
   isTeslaStation,
 } from '../utils/geo';
+import { shareCoordinatesToTesla } from '../utils/routeShare';
 import { TeslaEmblem } from './TeslaEmblem';
 
 interface StationDetailProps {
@@ -88,31 +88,8 @@ export function StationDetail({
     setShareFeedback(null);
   }, [station.statId]);
 
-  const handleMobileShare = async () => {
-    const mapsUrl = buildGoogleMapsUrl(station);
-    const shareData = {
-      title: station.statNm,
-      text: `${station.statNm}\n${station.addr}`,
-      url: mapsUrl,
-    };
-
-    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-      try {
-        await navigator.share(shareData);
-        return;
-      } catch (err) {
-        if (err instanceof DOMException && err.name === 'AbortError') {
-          return;
-        }
-      }
-    }
-
-    try {
-      await navigator.clipboard?.writeText(mapsUrl);
-      setShareFeedback('위치 링크가 복사되었습니다.');
-    } catch {
-      window.open(mapsUrl, '_blank', 'noopener,noreferrer');
-    }
+  const handleMobileShare = () => {
+    shareCoordinatesToTesla(station, setShareFeedback);
   };
 
   return (
@@ -252,10 +229,10 @@ export function StationDetail({
             <div className="mobile-share-row">
               <button
                 type="button"
-                className="share-primary-btn"
-                onClick={() => void handleMobileShare()}
+                className="share-primary-btn tesla"
+                onClick={handleMobileShare}
               >
-                <Share2 size={15} /> 위치 공유
+                <TeslaEmblem size={15} /> Tesla 공유
               </button>
               <button
                 type="button"

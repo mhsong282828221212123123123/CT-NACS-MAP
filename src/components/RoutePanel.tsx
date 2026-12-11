@@ -1,6 +1,6 @@
 import { FoldBody, FoldButton, useWindowFold } from './WindowFold';
 import { Presence } from './Presence';
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ComponentType } from 'react';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpDown,
@@ -49,14 +49,16 @@ import {
   createShortRouteShareUrl,
   isIosShareDevice,
   loadKakaoShare,
+  shareCoordinatesToTesla,
 } from '../utils/routeShare';
 import { RouteDetourList } from './RouteDetourList';
+import { TeslaEmblem } from './TeslaEmblem';
 
 interface RouteShareAction {
   label: string;
   title?: string;
-  icon: LucideIcon;
-  color: 'naver' | 'kakao' | 'tmap' | 'share';
+  icon: LucideIcon | ComponentType<{ size?: number }>;
+  color: 'naver' | 'kakao' | 'tmap' | 'tesla' | 'share';
   href?: string;
   onClick?: () => void;
   disabled?: boolean;
@@ -725,6 +727,15 @@ export function RoutePanel({
         disabled: !tmapUrl,
       });
     }
+    shareActions.push({
+      label: 'Tesla',
+      title: effectiveRoute.waypoints.length
+        ? '도착지 좌표를 Tesla 앱으로 공유'
+        : '목적지 좌표를 Tesla 앱으로 공유',
+      icon: TeslaEmblem,
+      color: 'tesla',
+      onClick: () => shareCoordinatesToTesla(effectiveRoute.goal, showTimedFeedback),
+    });
   }
   if (effectiveRoute) {
     shareActions.push({
@@ -851,6 +862,17 @@ export function RoutePanel({
                     <span>
                       경유{idx + 1}: {wp.label}
                     </span>
+                    {mobile && (
+                      <button
+                        type="button"
+                        className="route-waypoint-tesla-btn"
+                        onClick={() => shareCoordinatesToTesla(wp, showTimedFeedback)}
+                        aria-label={`경유 ${idx + 1} 좌표를 Tesla 앱으로 공유`}
+                        title="Tesla 앱으로 경유지 공유"
+                      >
+                        <TeslaEmblem size={11} />
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => onRemoveWaypoint(idx)}
@@ -1112,6 +1134,17 @@ export function RoutePanel({
                     <span>
                       경유{idx + 1}: {wp.label}
                     </span>
+                    {mobile && (
+                      <button
+                        type="button"
+                        className="route-waypoint-tesla-btn"
+                        onClick={() => shareCoordinatesToTesla(wp, showTimedFeedback)}
+                        aria-label={`경유 ${idx + 1} 좌표를 Tesla 앱으로 공유`}
+                        title="Tesla 앱으로 경유지 공유"
+                      >
+                        <TeslaEmblem size={11} />
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => onRemoveWaypoint(idx)}
