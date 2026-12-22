@@ -1985,11 +1985,11 @@ function App() {
               <h1>CT-NACS-MAP</h1>
               <a
                 className="brand-ext-link"
-                href="https://mhsong282828221212123123123.github.io/CT-dashcam-studio-WEB/intro/kr/"
+                href="https://ct-junkbox.totalprimrose32.chatgpt.site/"
                 target="_blank"
                 rel="noreferrer"
               >
-                Tesla 블박 뷰어
+                정크박스
                 <ExternalLink size={11} />
               </a>
             </div>
