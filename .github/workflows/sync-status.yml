@@ -1,9 +1,9 @@
-name: Refresh NACS Live Status (5m)
+name: Refresh NACS Live Status (Hourly)
 
 on:
   schedule:
-    # 5분마다 최근 10분 내 상태 변경분만 조회해 반영 (~300~600호출/일, 커밋 없음)
-    - cron: '*/5 * * * *'
+    # 매시 17분(KST)에 충전소 상태 갱신. 수동 실행도 가능.
+    - cron: '17 * * * *'
   workflow_dispatch:
 
 permissions:
