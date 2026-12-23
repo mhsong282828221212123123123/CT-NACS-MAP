@@ -94,7 +94,6 @@ export function disableGoogleAnalytics(): void {
       const name = cookie.split('=')[0]?.trim();
       if (!name || !name.startsWith('_ga')) continue;
       document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/`;
-      document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/CT-NACS-MAP/`;
     }
   } catch {
     // Ignore cookie clearing errors.

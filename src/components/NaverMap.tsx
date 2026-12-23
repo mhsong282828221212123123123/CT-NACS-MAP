@@ -980,7 +980,7 @@ export function NaverMap({
   }, [sdkStatus, contextPin]);
 
   const currentOrigin =
-    typeof window !== 'undefined' ? window.location.origin : 'https://<username>.github.io';
+    typeof window !== 'undefined' ? window.location.origin : 'https://map.ct-studio.app';
 
   if (sdkStatus === 'missing_key' || sdkStatus === 'auth_error' || sdkStatus === 'load_error') {
     return (

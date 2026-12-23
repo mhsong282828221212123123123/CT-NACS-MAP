@@ -11,7 +11,7 @@ import {
 const STATUS_ENDPOINT = 'https://apis.data.go.kr/B552584/EvCharger/getChargerStatus';
 const INFO_ENDPOINT = 'https://apis.data.go.kr/B552584/EvCharger/getChargerInfo';
 const DEFAULT_LIVE_DATA_URL =
-  'https://mhsong282828221212123123123.github.io/CT-NACS-MAP/data/nacs.json';
+  'https://map.ct-studio.app/data/nacs.json';
 const PERIOD_MINUTES = '10';
 const MAX_STATUS_PAGES = 5;
 const STAT_ID_CONCURRENCY = 6;

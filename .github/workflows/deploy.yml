@@ -37,7 +37,7 @@ jobs:
         continue-on-error: true
         env:
           DATA_GO_KR_API_KEY: ${{ secrets.ENVIROMENT_GOV || secrets.DATA_GO_KR_API_KEY }}
-          LIVE_DATA_URL: https://mhsong282828221212123123123.github.io/CT-NACS-MAP/data/nacs.json
+          LIVE_DATA_URL: https://map.ct-studio.app/data/nacs.json
         run: |
           IS_SAMPLE=$(node -e "const fs=require('fs');const d=JSON.parse(fs.readFileSync('public/data/nacs.json','utf8'));console.log(Boolean(d.isSample))")
           if [ "$IS_SAMPLE" = "true" ]; then

@@ -2,8 +2,10 @@
 
 환경부(한국환경공단) 전기자동차 충전소 정보 Open API에서 **NACS(`chgerType` `09` NACS / `10` DC콤보+NACS)** 충전기만 필터링하여 내 GPS 위치 기준으로 보여주는 웹앱입니다.
 
-- **실제 배포 주소 (GitHub Pages)**: https://mhsong282828221212123123123.github.io/CT-NACS-MAP/
+- **서비스 주소**: https://map.ct-studio.app/
 - **저장소**: https://github.com/mhsong282828221212123123123/CT-NACS-MAP
+
+Cloudflare Worker가 도메인 루트에서 GitHub Pages의 프로젝트 파일을 직접 제공합니다. 상태 API의 `ALLOWED_ORIGIN`은 `https://map.ct-studio.app`, `MASTER_JSON_URL`은 `https://map.ct-studio.app/data/nacs.json`을 사용합니다.
 
 ### 주요 기능
 - **GPS 거리순 정렬**: 현재 위치 기준 가까운 NACS 충전소를 거리순으로 확인
@@ -22,7 +24,7 @@
 
 - **API 선택**: `Dynamic Map` 체크
 - **Web 서비스 URL**:
-  - `https://mhsong282828221212123123123.github.io`
+  - `https://map.ct-studio.app`
   - `http://localhost:5173` (로컬 개발용)
 
 > 반드시 구형 `AI NAVER API`가 아닌 신규 **Maps** 상품에서 발급받은 **Client ID**를 사용해야 합니다.
@@ -51,5 +53,5 @@ cp .env.example .env.local
 
 npm install
 npm run fetch:nacs   # 환경부 API에서 NACS(09/10)만 추출 -> public/data/nacs.json
-npm run dev          # http://localhost:5173/CT-NACS-MAP/
+npm run dev          # http://localhost:5173/
 ```

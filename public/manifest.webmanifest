@@ -1,10 +1,10 @@
 {
-  "id": "/CT-NACS-MAP/",
+  "id": "./",
   "name": "CT-NACS-MAP",
   "short_name": "CT-NACS-MAP",
   "description": "환경부(한국환경공단) 공공데이터 기반 GPS NACS(09/10) 전기차 충전소 지도 웹앱",
-  "start_url": "/CT-NACS-MAP/",
-  "scope": "/CT-NACS-MAP/",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#0f172a",

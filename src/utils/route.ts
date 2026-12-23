@@ -486,7 +486,7 @@ export function calculateEvTollFare(
   return { baseFare, discountedFare, discountPct, year };
 }
 
-const NAVER_APP_NAME = 'mhsong282828221212123123123.github.io';
+const NAVER_APP_NAME = 'map.ct-studio.app';
 
 function encodeQueryPairs(pairs: Array<[string, string]>): string {
   return pairs.map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
@@ -601,12 +601,9 @@ function decodeOnceSafe(value: string): string {
 }
 
 function getNormalizedBaseUrl(): string {
-  const rawPathname =
-    typeof window !== 'undefined' ? window.location.pathname : '/CT-NACS-MAP/';
-  const normalizedPath = rawPathname === '/CT-NACS-MAP' ? '/CT-NACS-MAP/' : rawPathname;
-  return typeof window !== 'undefined'
-    ? `${window.location.origin}${normalizedPath}`
-    : 'https://mhsong282828221212123123123.github.io/CT-NACS-MAP/';
+  return import.meta.env.DEV && typeof window !== 'undefined'
+    ? window.location.origin + '/'
+    : 'https://map.ct-studio.app/';
 }
 
 export function buildShortMapRouteUrl(id: string): string {

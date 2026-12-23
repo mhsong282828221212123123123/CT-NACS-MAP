@@ -35,7 +35,7 @@ jobs:
         id: status
         env:
           DATA_GO_KR_API_KEY: ${{ secrets.ENVIROMENT_GOV || secrets.DATA_GO_KR_API_KEY }}
-          LIVE_DATA_URL: https://mhsong282828221212123123123.github.io/CT-NACS-MAP/data/nacs.json
+          LIVE_DATA_URL: https://map.ct-studio.app/data/nacs.json
         run: node scripts/update-nacs-status.mjs
 
       - name: Install dependencies

@@ -640,7 +640,7 @@ function getTeslaConfig(env, requestUrl) {
     (env.TESLA_REDIRECT_URI ?? '').trim() || `${requestUrl.origin}/tesla/callback`;
   const appRedirectUrl =
     (env.TESLA_APP_REDIRECT_URL ?? '').trim() ||
-    'https://mhsong282828221212123123123.github.io/CT-NACS-MAP/';
+    'https://map.ct-studio.app/';
   return {
     clientId,
     clientSecret,
@@ -887,7 +887,7 @@ async function teslaApiFetch(session, env, sessionId, apiPath, init = {}, reques
   return result;
 }
 
-const ROUTE_MAP_URL = 'https://mhsong282828221212123123123.github.io/CT-NACS-MAP/';
+const ROUTE_MAP_URL = 'https://map.ct-studio.app/';
 const SHARE_ROUTE_KV_PREFIX = 'route_share:';
 const SHARE_ROUTE_TTL_SECONDS = 90 * 24 * 60 * 60;
 const BASE62_ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
