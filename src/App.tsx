@@ -1985,7 +1985,7 @@ function App() {
               <h1>CT-NACS-MAP</h1>
               <a
                 className="brand-ext-link"
-                href="https://ct-junkbox.totalprimrose32.chatgpt.site/"
+                href="https://ct-studio.app/"
                 target="_blank"
                 rel="noreferrer"
               >

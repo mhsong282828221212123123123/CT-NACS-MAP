@@ -514,7 +514,7 @@ export function TeslaLinkModal({
           </section>
           {children}
           <a className="settings-guide-link"
-            href="https://ct-junkbox.totalprimrose32.chatgpt.site/"
+            href="https://ct-studio.app/"
             target="_blank" rel="noreferrer">
             동행터렛의 정크박스
           </a>
