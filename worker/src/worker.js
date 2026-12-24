@@ -168,12 +168,15 @@ async function fetchEvChargerPage(endpoint, rawKey, pageNo, extraParams = {}, ma
   throw new Error(`Page ${pageNo} failed: ${lastErr?.message ?? 'Unknown error'}`);
 }
 
+// Existing home-screen installations keep the original GitHub Pages origin.
+const LEGACY_MAP_ORIGIN = 'https://mhsong282828221212123123123.github.io';
+
 function getCorsHeaders(request, env) {
   const origin = request.headers.get('Origin') ?? '';
   const allowedOrigin = (env.ALLOWED_ORIGIN ?? '').trim();
   const isLocal = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
   const matched =
-    origin && ((allowedOrigin && origin === allowedOrigin) || isLocal) ? origin : '';
+    origin && ((allowedOrigin && origin === allowedOrigin) || origin === LEGACY_MAP_ORIGIN || isLocal) ? origin : '';
 
   const headers = {
     'Access-Control-Allow-Methods': 'GET, HEAD, POST, OPTIONS',
@@ -657,6 +660,9 @@ function isAllowedReturnUrl(rawUrl, env) {
   try {
     const parsed = new URL(rawUrl);
     const allowedOrigin = (env.ALLOWED_ORIGIN ?? '').trim();
+    if (parsed.origin === LEGACY_MAP_ORIGIN) {
+      return parsed.pathname === '/CT-NACS-MAP/' || parsed.pathname === '/CT-NACS-MAP';
+    }
     if (allowedOrigin && parsed.origin === allowedOrigin) return true;
     return /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(parsed.origin);
   } catch {

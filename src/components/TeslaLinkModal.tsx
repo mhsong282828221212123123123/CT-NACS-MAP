@@ -63,6 +63,7 @@ export function TeslaLinkModal({
   const windowFold = useWindowFold();
   const [showPermissions, setShowPermissions] = useState(false);
   const [config, setConfig] = useState<TeslaConfigInfo | null>(null);
+  const [retry, setRetry] = useState(0);
   const [configLoading, setConfigLoading] = useState(Boolean(apiBase));
 
   const [vehicles, setVehicles] = useState<TeslaVehicleSummary[]>([]);
@@ -79,6 +80,7 @@ export function TeslaLinkModal({
       return;
     }
     let cancelled = false;
+    setConfig(null);
     setConfigLoading(true);
     fetch(`${apiBase}/tesla/config`, {
       cache: 'no-store',
@@ -106,7 +108,7 @@ export function TeslaLinkModal({
     return () => {
       cancelled = true;
     };
-  }, [apiBase]);
+  }, [apiBase, retry]);
 
   const fetchChargeState = useCallback(
     async (vin: string, displayName: string | undefined, wake: boolean) => {
@@ -234,7 +236,7 @@ export function TeslaLinkModal({
     return () => {
       cancelled = true;
     };
-  }, [apiBase, teslaSessionId, onClearSession]);
+  }, [apiBase, teslaSessionId, onClearSession, retry]);
 
   const handleStartOAuth = () => {
     if (!apiBase) return;
@@ -252,6 +254,7 @@ export function TeslaLinkModal({
     onClearSession();
     setVehicles([]);
     setIsAsleep(false);
+    setApiError(null);
     setApiInfo('테슬라 계정 연동을 해제했습니다.');
     onChangeVehicleState({
       enabled: false,
@@ -490,7 +493,14 @@ export function TeslaLinkModal({
                   <span>연동 해제</span>
                 </button>
               </div>
-            ) : config?.configured ? (
+            ) : !config ? (
+              <div className="tesla-setup-box">
+                <p className="tesla-muted">차량 연동 서버에 연결할 수 없습니다. 네트워크를 확인해 주세요.</p>
+                <button type="button" className="tesla-btn-ghost" onClick={() => setRetry(n => n + 1)}>
+                  다시 시도
+                </button>
+              </div>
+            ) : config.configured ? (
               <div className="tesla-oauth-box">
                 <p className="tesla-muted">
                   테슬라 계정으로 로그인하면 차량의 현재 배터리(%)와 예상 주행거리를 바로 가져옵니다.
@@ -509,7 +519,14 @@ export function TeslaLinkModal({
               </div>
             )}
 
-            <Presence>{apiError && <div className="tesla-feedback error">{apiError}</div>}</Presence>
+            <Presence>{apiError && <div className="tesla-feedback error">
+              {apiError}
+              {teslaSessionId && !vehiclesLoading && vehicles.length === 0 && (
+                <button type="button" className="tesla-btn-ghost" onClick={() => setRetry(n => n + 1)}>
+                  차량 목록 다시 조회
+                </button>
+              )}
+            </div>}</Presence>
             <Presence>{apiInfo && <div className="tesla-feedback info">{apiInfo}</div>}</Presence>
           </section>
           {children}
