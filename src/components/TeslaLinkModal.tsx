@@ -531,6 +531,11 @@ export function TeslaLinkModal({
           </section>
           {children}
           <a className="settings-guide-link"
+            href="https://docs.google.com/forms/d/1DjdD4hnnp_zwFIGk2sac98hNWzavlowu6B6VB0H2w38/viewform"
+            target="_blank" rel="noopener noreferrer">
+            건의 / 버그리포트
+          </a>
+          <a className="settings-guide-link"
             href="https://ct-studio.app/"
             target="_blank" rel="noreferrer">
             동행터렛의 정크박스
