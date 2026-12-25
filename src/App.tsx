@@ -1,3 +1,4 @@
+import { loadTeslaVehicles } from './utils/teslaVehicles';
 import { FoldBody, FoldButton, useWindowFold } from './components/WindowFold';
 import { Presence } from './components/Presence';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -408,7 +409,7 @@ function loadStoredVehicleState(): VehicleChargeState {
     if (!raw) return DEFAULT_VEHICLE_STATE;
     const parsed = JSON.parse(raw) as Partial<VehicleChargeState>;
     const safetyMarginPct = normalizeSafetyMarginPct(parsed.safetyMarginPct);
-    if (parsed.source !== 'tesla' || !parsed.estRangeKm || !parsed.batteryLevel) {
+    if (parsed.source !== 'tesla' || parsed.estRangeKm == null || parsed.batteryLevel == null) {
       return { ...DEFAULT_VEHICLE_STATE, safetyMarginPct };
     }
     return {
@@ -428,6 +429,8 @@ function loadStoredVehicleState(): VehicleChargeState {
 function loadStoredTeslaSession(): string | null {
   if (typeof window === 'undefined') return null;
   try {
+    const session = new URLSearchParams(window.location.hash.slice(1)).get('tesla_session');
+    if (session && /^[a-f0-9]{16,128}$/i.test(session)) return session;
     const raw = window.localStorage.getItem(TESLA_SESSION_STORAGE_KEY);
     return raw && raw.trim() ? raw.trim() : null;
   } catch {
@@ -568,6 +571,7 @@ function App() {
   const [teslaSessionId, setTeslaSessionId] = useState<string | null>(() =>
     loadStoredTeslaSession(),
   );
+  const clearTeslaSession = useCallback(() => setTeslaSessionId(null), []);
   const [vehicleState, setVehicleState] = useState<VehicleChargeState>(() =>
     loadStoredVehicleState(),
   );
@@ -575,6 +579,9 @@ function App() {
   vehicleStateRef.current = vehicleState;
   const [vehicleRefreshing, setVehicleRefreshing] = useState(false);
   const vehicleRefreshingRef = useRef<boolean>(false);
+  const currentSessionRef = useRef(teslaSessionId);
+  currentSessionRef.current = teslaSessionId;
+  const startupSessionRef = useRef<string | null>(null);
   const lastVehicleAutoAttemptAtRef = useRef<number>(0);
   const [vehicleRefreshNote, setVehicleRefreshNote] = useState<string | null>(null);
   const vehicleNoteTimerRef = useRef<number | null>(null);
@@ -598,13 +605,31 @@ function App() {
   }, []);
 
   const refreshVehicleChargeState = useCallback(
-    async (silent: boolean) => {
-      const vin = vehicleStateRef.current.vin;
-      if (!STATUS_API_BASE || !teslaSessionId || !vin || vehicleRefreshingRef.current) return;
+    async (silent: boolean, startup = false) => {
+      const initialVin = vehicleStateRef.current.vin;
+      let vin = initialVin;
+      let vehicleName = vehicleStateRef.current.vehicleName;
+      const isCurrent = () =>
+        currentSessionRef.current === teslaSessionId && vehicleStateRef.current.vin === initialVin;
+      if (!STATUS_API_BASE || !teslaSessionId || (!vin && !startup) || vehicleRefreshingRef.current) return;
       vehicleRefreshingRef.current = true;
       setVehicleRefreshing(true);
       lastVehicleAutoAttemptAtRef.current = Date.now();
       try {
+        if (!vin) {
+          const list = await loadTeslaVehicles(STATUS_API_BASE, teslaSessionId);
+          if (!isCurrent()) return;
+          if (list.status === 401) {
+            setTeslaSessionId(null);
+            return;
+          }
+          if (!list.ok || !list.payload.ok) return;
+          // 설정 창과 동일하게 저장된 선택이 없으면 첫 번째 차량을 사용한다.
+          const first = list.payload.vehicles?.[0];
+          vin = first?.vin || first?.id;
+          if (!vin) return;
+          vehicleName = first?.displayName;
+        }
         const res = await fetch(
           `${STATUS_API_BASE}/tesla/charge-state?vin=${encodeURIComponent(vin)}&wake=0`,
           {
@@ -625,6 +650,7 @@ function App() {
           fetchedAt?: string;
         };
 
+        if (!isCurrent()) return;
         if (res.status === 401) {
           setTeslaSessionId(null);
           if (!silent) {
@@ -649,8 +675,8 @@ function App() {
           ...prev,
           enabled: prev.source === 'tesla' ? prev.enabled : true,
           source: 'tesla',
-          vin: prev.vin,
-          vehicleName: prev.vehicleName || 'Tesla 차량',
+          vin,
+          vehicleName: vehicleName || 'Tesla 차량',
           batteryLevel: Number(payload.batteryLevel ?? prev.batteryLevel),
           estRangeKm: Number(payload.estRangeKm ?? prev.estRangeKm),
           ratedRangeKm: payload.ratedRangeKm,
@@ -679,9 +705,16 @@ function App() {
 
   const maybeAutoRefreshVehicle = useCallback(() => {
     const cur = vehicleStateRef.current;
-    if (!STATUS_API_BASE || !teslaSessionId || !cur.enabled || !cur.vin) return;
+    if (!STATUS_API_BASE || !teslaSessionId) return;
     if (vehicleRefreshingRef.current) return;
     if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+
+    if (startupSessionRef.current !== teslaSessionId) {
+      startupSessionRef.current = teslaSessionId;
+      void refreshVehicleChargeState(true, true);
+      return;
+    }
+    if (!cur.enabled || !cur.vin) return;
 
     const fetchedTs = cur.fetchedAt ? Date.parse(cur.fetchedAt) : 0;
     const now = Date.now();
@@ -693,7 +726,10 @@ function App() {
   }, [teslaSessionId, refreshVehicleChargeState]);
 
   useEffect(() => {
-    if (!teslaSessionId || !vehicleState.enabled || !vehicleState.vin) return;
+    if (!teslaSessionId) {
+      startupSessionRef.current = null;
+      return;
+    }
     maybeAutoRefreshVehicle();
     const handleResume = () => {
       if (typeof document === 'undefined' || document.visibilityState === 'visible') {
@@ -708,7 +744,7 @@ function App() {
       document.removeEventListener('visibilitychange', handleResume);
       window.clearInterval(timer);
     };
-  }, [teslaSessionId, vehicleState.enabled, vehicleState.vin, maybeAutoRefreshVehicle]);
+  }, [teslaSessionId, maybeAutoRefreshVehicle]);
 
   useEffect(() => {
     try {
@@ -2681,7 +2717,7 @@ function App() {
           oauthNotice={teslaOAuthNotice}
           onChangeDarkMode={setDarkMode}
           onChangeVehicleState={setVehicleState}
-          onClearSession={() => setTeslaSessionId(null)}
+          onClearSession={clearTeslaSession}
           onClose={() => {
             setShowTeslaModal(false);
             setTeslaOAuthNotice(null);

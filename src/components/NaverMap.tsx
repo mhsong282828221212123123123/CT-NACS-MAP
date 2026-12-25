@@ -14,6 +14,7 @@ import type {
   RouteRecommendation,
 } from '../types';
 import { reachableRoutePath, ROUTE_OPTION_LABELS } from '../utils/route';
+import { TESLA_LOGO_PATH } from './TeslaEmblem';
 import { isTeslaStation } from '../utils/geo';
 
 interface NaverMapProps {
@@ -90,9 +91,12 @@ function escapeHtml(text: string): string {
     .replaceAll("'", '&#39;');
 }
 
-const TESLA_T_SVG = `<svg width="13" height="13" viewBox="0 0 24 24" fill="#ffffff" aria-hidden="true"><path d="M12 5.4c3.4 0 6.8.5 9.2 1.6l.8-2.2C19.1 3.7 15.6 3.2 12 3.2S4.9 3.7 2 4.8l.8 2.2C5.2 5.9 8.6 5.4 12 5.4zm0 2.3c-2.6 0-5.1.3-7.4.9l1.2 1.9c1.6-.3 3.2-.5 4.8-.6l1.4 11.4 1.4-11.4c1.6.1 3.2.3 4.8.6l1.2-1.9c-2.3-.6-4.8-.9-7.4-.9z"/></svg>`;
+function teslaMarkerLogo(size: number): string {
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="${TESLA_LOGO_PATH}"/></svg>`;
+}
 
-const COMPACT_TESLA_SVG = `<svg width="10" height="10" viewBox="0 0 24 24" fill="#ffffff" aria-hidden="true"><path d="M12 5.4c3.4 0 6.8.5 9.2 1.6l.8-2.2C19.1 3.7 15.6 3.2 12 3.2S4.9 3.7 2 4.8l.8 2.2C5.2 5.9 8.6 5.4 12 5.4zm0 2.3c-2.6 0-5.1.3-7.4.9l1.2 1.9c1.6-.3 3.2-.5 4.8-.6l1.4 11.4 1.4-11.4c1.6.1 3.2.3 4.8.6l1.2-1.9c-2.3-.6-4.8-.9-7.4-.9z"/></svg>`;
+const TESLA_T_SVG = teslaMarkerLogo(13);
+const COMPACT_TESLA_SVG = teslaMarkerLogo(12);
 
 const MAP_PICK_BADGE_HTML = '<span class="onroute-pick-badge map-pick-label">추천</span>';
 
@@ -195,7 +199,8 @@ function createStationMarkerHtml(
         display:inline-flex;
         flex-direction:column;
         align-items:center;
-        transform:${isSelected ? 'scale(1.12)' : 'scale(1)'};
+        width:max-content;
+        transform:translateX(-50%) ${isSelected ? 'scale(1.12)' : 'scale(1)'};
         transition:transform 0.15s ease;
         cursor:pointer;
       " title="${escapeHtml(station.statNm)}">
@@ -216,7 +221,6 @@ function createStationMarkerHtml(
         <div style="
           display:inline-flex;
           align-items:center;
-          gap:4px;
           padding:4px 9px;
           border-radius:9999px;
           background:${redBg};
@@ -229,8 +233,7 @@ function createStationMarkerHtml(
           line-height:1;
           white-space:nowrap;
         ">
-          <span style="font-size:10px;opacity:0.95;">SC</span>
-          <span>${badgeText}</span>
+          ${badgeText}
         </div>${badge}
       </div>
     `;
@@ -671,7 +674,7 @@ export function NaverMap({
 
       if (isSelected || mapZoom > compactMaxZoom) {
         content = createStationMarkerHtml(station, isSelected, isRecommendedPick);
-        anchor = isTesla ? new maps.Point(34, 34) : new maps.Point(34, 14);
+        anchor = isTesla ? new maps.Point(0, 34) : new maps.Point(34, 14);
       } else if (mapZoom <= dotMaxZoom) {
         content = createDotMarkerHtml(station, isRecommendedPick);
         anchor = new maps.Point(5, 5);

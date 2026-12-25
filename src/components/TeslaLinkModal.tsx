@@ -1,3 +1,4 @@
+import { loadTeslaVehicles } from '../utils/teslaVehicles';
 import { FoldBody, FoldButton, useWindowFold } from './WindowFold';
 import { Presence } from './Presence';
 import { useCallback, useEffect, useId, useState } from 'react';
@@ -190,20 +191,7 @@ export function TeslaLinkModal({
     setVehiclesLoading(true);
     setApiError(null);
 
-    fetch(`${apiBase}/tesla/vehicles`, {
-      headers: { 'X-Tesla-Session': teslaSessionId },
-      cache: 'no-store',
-      signal: AbortSignal.timeout(12000),
-    })
-      .then(async (res) => ({
-        status: res.status,
-        ok: res.ok,
-        payload: (await res.json()) as {
-          ok?: boolean;
-          error?: string;
-          vehicles?: TeslaVehicleSummary[];
-        },
-      }))
+    loadTeslaVehicles(apiBase, teslaSessionId)
       .then(({ status, ok, payload }) => {
         if (cancelled) return;
         if (status === 401) {

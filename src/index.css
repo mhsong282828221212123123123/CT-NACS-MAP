@@ -4507,3 +4507,45 @@ body,
   white-space: nowrap;
   pointer-events: none;
 }
+
+.update-toast {
+  position: fixed;
+  z-index: 950;
+  bottom: calc(84px + env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  background: #172335;
+  color: #f8fafc;
+  border: 1px solid #475569;
+  border-radius: 16px;
+  box-shadow: 0 6px 22px rgb(0 0 0 / 26%);
+}
+
+.update-toast button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 48px;
+  min-width: 44px;
+  padding: 0 12px;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.update-toast strong,
+.update-toast button:first-child svg {
+  color: #6ee7b7;
+}
+
+.update-toast button:hover {
+  background: rgb(255 255 255 / 8%);
+}
