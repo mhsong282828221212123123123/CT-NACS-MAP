@@ -1,9 +1,10 @@
 type Box = { left: number; right: number; top: number; bottom: number };
-const gap = 10;
 
+
+// Edges may touch. Only move badges when their actual bounds overlap.
 function overlaps(a: Box, b: Box) {
-  return a.left < b.right + gap && a.right + gap > b.left &&
-    a.top < b.bottom + gap && a.bottom + gap > b.top;
+  return a.left < b.right && a.right > b.left &&
+    a.top < b.bottom && a.bottom > b.top;
 }
 
 // Search candidate edges. A closest free rectangle touches an obstacle
@@ -14,8 +15,8 @@ function closestFree(box: Box, placed: Box[], bounds: Box) {
   const xs = new Set([box.left, bounds.left, bounds.right - width]);
   const ys = new Set([box.top, bounds.top, bounds.bottom - height]);
   for (const other of placed) {
-    xs.add(other.left - width - gap).add(other.right + gap);
-    ys.add(other.top - height - gap).add(other.bottom + gap);
+    xs.add(other.left - width).add(other.right);
+    ys.add(other.top - height).add(other.bottom);
   }
   const rows = [...ys].sort((a, b) => Math.abs(a - box.top) - Math.abs(b - box.top));
   let best: Box | undefined;
@@ -59,8 +60,10 @@ export function arrangeStationBadges(container: HTMLElement) {
     if (!rect.width || !overlaps(rect, view)) continue;
     const label = badge.querySelector('.map-pick-label')?.getBoundingClientRect();
     const box = {
-      left: Math.floor(rect.left), top: Math.floor(Math.min(rect.top, label?.top ?? rect.top)),
-      right: Math.ceil(label?.right ?? rect.right), bottom: Math.ceil(Math.max(rect.bottom, label?.bottom ?? rect.bottom)),
+      left: rect.left,
+      top: Math.min(rect.top, label?.top ?? rect.top),
+      right: label?.right ?? rect.right,
+      bottom: Math.max(rect.bottom, label?.bottom ?? rect.bottom),
     };
     if (!placed.some(other => overlaps(box, other))) {
       placed.push(box);
