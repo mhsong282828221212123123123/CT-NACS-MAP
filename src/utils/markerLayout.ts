@@ -65,12 +65,18 @@ export function arrangeStationBadges(container: HTMLElement) {
     if (!placed.some(other => overlaps(box, other))) {
       placed.push(box);
     } else {
-      pending.push({ marker, badge, box, rect, origin: marker.getBoundingClientRect() });
+      const line = marker.lastElementChild as HTMLElement;
+      const parent = marker.getBoundingClientRect();
+      const origin = {
+        left: parent.left + parseFloat(line.style.left),
+        top: parent.top + parseFloat(line.style.top) + 1,
+      };
+      pending.push({ line, badge, box, rect, origin });
     }
   }
 
   const leaders = [];
-  for (const { marker, badge, box, rect, origin } of pending) {
+  for (const { line, badge, box, rect, origin } of pending) {
     const target = closestFree(box, placed, view);
     if (!target) {
       placed.push(box);
@@ -82,7 +88,6 @@ export function arrangeStationBadges(container: HTMLElement) {
     badge.style.translate = `${dx}px ${dy}px`;
     const x = rect.left + rect.width / 2 + dx - origin.left;
     const y = rect.top + rect.height / 2 + dy - origin.top;
-    const line = marker.lastElementChild as HTMLElement;
     leaders.push({ line, origin, x, y });
   }
   // Leave a gap wherever a leader crosses a badge, regardless of marker z-index.
