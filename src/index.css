@@ -4551,3 +4551,23 @@ body,
 .update-toast button:hover {
   background: rgb(255 255 255 / 8%);
 }
+
+[data-station-badge] {
+  position: relative;
+  isolation: isolate;
+  width: max-content;
+  line-height: 0;
+  pointer-events: none;
+}
+
+[data-station-badge] > div {
+  pointer-events: auto;
+}
+
+[data-station-badge] > span {
+  position: absolute;
+  height: 2px;
+  filter: drop-shadow(0 0 1px white);
+  transform-origin: left center;
+  z-index: -1;
+}

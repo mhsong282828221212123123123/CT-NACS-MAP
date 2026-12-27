@@ -1,3 +1,4 @@
+import { arrangeStationBadges } from '../utils/markerLayout';
 import { Presence } from './Presence';
 import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, ExternalLink, MapPin } from 'lucide-react';
@@ -93,8 +94,15 @@ function escapeHtml(text: string): string {
 
 const TESLA_MARKER_LOGO = `<img src="${teslaLogo}" width="20" height="20" alt="" draggable="false" />`;
 const TESLA_MARKER_SIZE = 32;
+// 국내 5km 축척부터는 선택 및 경로 안내 여부와 관계없이 원만 표시한다.
+const TESLA_CIRCLE_MAX_ZOOM = 11;
 
 const MAP_PICK_BADGE_HTML = '<span class="onroute-pick-badge map-pick-label">추천</span>';
+
+function badgeWithLeader(content: string, id: string, priority: number, x: number, y: number) {
+  return `<div data-station-badge="${escapeHtml(id)}" data-priority="${priority}">
+    ${content}<span hidden aria-hidden="true" style="left:${x}px;top:${y}px"></span></div>`;
+}
 
 function createDotMarkerHtml(
   station: NacsStationWithDistance,
@@ -136,27 +144,8 @@ function createCompactMarkerHtml(
   station: NacsStationWithDistance,
   isRecommendedPick: boolean,
 ): string {
-  const isTesla = isTeslaStation(station);
   const badge = isRecommendedPick ? MAP_PICK_BADGE_HTML : '';
-  if (isTesla) {
-    return `
-      <div style="
-        position:relative;
-        width:${TESLA_MARKER_SIZE}px;
-        height:${TESLA_MARKER_SIZE}px;
-        border-radius:9999px;
-        background:#E31937;
-        border:2px solid #ffffff;
-        box-shadow:0 2px 6px rgba(227,25,55,0.45);
-        display:flex;
-        align-items:center;
-        justify-content:center;
-        cursor:pointer;
-      " title="${escapeHtml(station.statNm)}">${TESLA_MARKER_LOGO}${badge}</div>
-    `;
-  }
-
-  const bg = station.availableCount > 0 ? '#059669' : '#64748b';
+  const bg = isTeslaStation(station) ? '#E31937' : station.availableCount > 0 ? '#059669' : '#64748b';
   return `
     <div style="
       position:relative;
@@ -328,6 +317,7 @@ export function NaverMap({
   const clientId = (import.meta.env.VITE_NAVER_MAP_CLIENT_ID ?? '').trim();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<NaverMapInstance | null>(null);
+  const scheduleLayoutRef = useRef<(() => void) | null>(null);
   const stationMarkersRef = useRef<NaverMarkerInstance[]>([]);
   const userMarkerRef = useRef<NaverMarkerInstance | null>(null);
   const selectRouteOptionRef = useRef(onSelectRouteOption);
@@ -436,7 +426,10 @@ export function NaverMap({
 
     syncZoom();
     maps.Event.addListener(map, 'zoom_changed', syncZoom);
-    maps.Event.addListener(map, 'idle', syncZoom);
+    maps.Event.addListener(map, 'idle', () => {
+      syncZoom();
+      scheduleLayoutRef.current?.();
+    });
     maps.Event.addListener(map, 'click', (e) => {
       if (Date.now() - lastMarkerClickAtRef.current < 250) return;
       if (Date.now() - lastContextActionAtRef.current < 400) return;
@@ -641,6 +634,8 @@ export function NaverMap({
   }, [sdkStatus, userLocation]);
 
   const hasActiveRoute = Boolean(activeRoute);
+  // 네이버 지도 국내 축척 3km~1km
+  const spread = mapZoom === 12 || mapZoom === 13;
 
   useEffect(() => {
     if (sdkStatus !== 'ready' || !mapRef.current || !window.naver?.maps) return;
@@ -668,15 +663,22 @@ export function NaverMap({
       let content: string;
       let anchor: unknown;
 
-      if (isSelected || mapZoom > compactMaxZoom) {
+      const circleOnly = isTesla && mapZoom <= TESLA_CIRCLE_MAX_ZOOM;
+      if (!circleOnly && (isSelected || mapZoom > compactMaxZoom)) {
         content = createStationMarkerHtml(station, isSelected, isRecommendedPick);
-        anchor = isTesla ? new maps.Point(0, TESLA_MARKER_SIZE + 12) : new maps.Point(34, 14);
+        const x = isTesla ? 0 : 34;
+        const y = isTesla ? TESLA_MARKER_SIZE + 12 : 14;
+        if (spread) {
+          const priority = isSelected ? 2 : isRecommendedPick ? 1 : 0;
+          content = badgeWithLeader(content, station.statId, priority, x, y);
+        }
+        anchor = new maps.Point(x, y);
       } else if (mapZoom <= dotMaxZoom) {
-        content = createDotMarkerHtml(station, isRecommendedPick);
+        content = createDotMarkerHtml(station, !circleOnly && isRecommendedPick);
         anchor = new maps.Point(5, 5);
       } else {
-        content = createCompactMarkerHtml(station, isRecommendedPick);
-        anchor = isTesla ? new maps.Point(TESLA_MARKER_SIZE / 2, TESLA_MARKER_SIZE / 2) : new maps.Point(7, 7);
+        content = createCompactMarkerHtml(station, !circleOnly && isRecommendedPick);
+        anchor = new maps.Point(7, 7);
       }
 
       const marker = new maps.Marker({
@@ -707,7 +709,23 @@ export function NaverMap({
     });
 
     stationMarkersRef.current = nextMarkers;
-  }, [sdkStatus, stations, selectedStation, recommendedOnRouteStationId, mapZoom, isCompactViewport, hasActiveRoute]);
+    const container = containerRef.current;
+    if (!spread || !container || !isVisible) return;
+    let frame = 0;
+    const schedule = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => arrangeStationBadges(container));
+    };
+    scheduleLayoutRef.current = schedule;
+    const observer = new ResizeObserver(schedule);
+    observer.observe(container);
+    schedule();
+    return () => {
+      scheduleLayoutRef.current = null;
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, [sdkStatus, isVisible, stations, selectedStation, recommendedOnRouteStationId, mapZoom, isCompactViewport, hasActiveRoute]);
 
   useEffect(() => {
     if (sdkStatus !== 'ready' || !mapRef.current || !window.naver?.maps) return;
@@ -918,16 +936,18 @@ export function NaverMap({
     }
     recMarkersRef.current = [];
 
+    scheduleLayoutRef.current?.();
     if (!recommendedStations.length) return;
 
     const nextMarkers = recommendedStations.map((rec, idx) => {
+      const pin = createRoutePinHtml(`추천${idx + 1}`, '#ea580c');
       const marker = new maps.Marker({
         position: new maps.LatLng(rec.station.lat, rec.station.lng),
         map,
         title: `추천 ${idx + 1}: ${rec.station.statNm}`,
         zIndex: 180,
         icon: {
-          content: createRoutePinHtml(`추천${idx + 1}`, '#ea580c'),
+          content: spread ? badgeWithLeader(pin, rec.station.statId, 1, 28, 30) : pin,
           anchor: new maps.Point(28, 30),
         },
       });
@@ -946,7 +966,7 @@ export function NaverMap({
       }
       recMarkersRef.current = [];
     };
-  }, [sdkStatus, recommendedStations]);
+  }, [sdkStatus, recommendedStations, spread]);
 
   useEffect(() => {
     if (sdkStatus !== 'ready' || !mapRef.current || !window.naver?.maps) return;
