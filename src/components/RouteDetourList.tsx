@@ -69,7 +69,7 @@ export function RouteDetourList({
                   <span className="route-rec-name">
                     {isTesla ? (
                       <span className="operator-tag tesla">
-                        <TeslaEmblem size={9} />
+                        <TeslaEmblem />
                         <span>테슬라</span>
                       </span>
                     ) : (

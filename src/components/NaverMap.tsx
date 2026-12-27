@@ -14,7 +14,7 @@ import type {
   RouteRecommendation,
 } from '../types';
 import { reachableRoutePath, ROUTE_OPTION_LABELS } from '../utils/route';
-import { TESLA_LOGO_PATH } from './TeslaEmblem';
+import teslaLogo from '../assets/tesla.png?no-inline';
 import { isTeslaStation } from '../utils/geo';
 
 interface NaverMapProps {
@@ -91,12 +91,8 @@ function escapeHtml(text: string): string {
     .replaceAll("'", '&#39;');
 }
 
-function teslaMarkerLogo(size: number): string {
-  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="${TESLA_LOGO_PATH}"/></svg>`;
-}
-
-const TESLA_T_SVG = teslaMarkerLogo(13);
-const COMPACT_TESLA_SVG = teslaMarkerLogo(12);
+const TESLA_MARKER_LOGO = `<img src="${teslaLogo}" width="20" height="20" alt="" draggable="false" />`;
+const TESLA_MARKER_SIZE = 32;
 
 const MAP_PICK_BADGE_HTML = '<span class="onroute-pick-badge map-pick-label">추천</span>';
 
@@ -146,8 +142,8 @@ function createCompactMarkerHtml(
     return `
       <div style="
         position:relative;
-        width:20px;
-        height:20px;
+        width:${TESLA_MARKER_SIZE}px;
+        height:${TESLA_MARKER_SIZE}px;
         border-radius:9999px;
         background:#E31937;
         border:2px solid #ffffff;
@@ -156,7 +152,7 @@ function createCompactMarkerHtml(
         align-items:center;
         justify-content:center;
         cursor:pointer;
-      " title="${escapeHtml(station.statNm)}">${COMPACT_TESLA_SVG}${badge}</div>
+      " title="${escapeHtml(station.statNm)}">${TESLA_MARKER_LOGO}${badge}</div>
     `;
   }
 
@@ -205,8 +201,8 @@ function createStationMarkerHtml(
         cursor:pointer;
       " title="${escapeHtml(station.statNm)}">
         <div style="
-          width:22px;
-          height:22px;
+          width:${TESLA_MARKER_SIZE}px;
+          height:${TESLA_MARKER_SIZE}px;
           border-radius:9999px;
           background:${emblemBg};
           border:2px solid ${border};
@@ -217,7 +213,7 @@ function createStationMarkerHtml(
           margin-bottom:-4px;
           position:relative;
           z-index:2;
-        ">${TESLA_T_SVG}</div>
+        ">${TESLA_MARKER_LOGO}</div>
         <div style="
           display:inline-flex;
           align-items:center;
@@ -674,13 +670,13 @@ export function NaverMap({
 
       if (isSelected || mapZoom > compactMaxZoom) {
         content = createStationMarkerHtml(station, isSelected, isRecommendedPick);
-        anchor = isTesla ? new maps.Point(0, 34) : new maps.Point(34, 14);
+        anchor = isTesla ? new maps.Point(0, TESLA_MARKER_SIZE + 12) : new maps.Point(34, 14);
       } else if (mapZoom <= dotMaxZoom) {
         content = createDotMarkerHtml(station, isRecommendedPick);
         anchor = new maps.Point(5, 5);
       } else {
         content = createCompactMarkerHtml(station, isRecommendedPick);
-        anchor = isTesla ? new maps.Point(10, 10) : new maps.Point(7, 7);
+        anchor = isTesla ? new maps.Point(TESLA_MARKER_SIZE / 2, TESLA_MARKER_SIZE / 2) : new maps.Point(7, 7);
       }
 
       const marker = new maps.Marker({

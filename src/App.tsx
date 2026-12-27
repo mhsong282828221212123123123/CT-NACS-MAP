@@ -2266,7 +2266,7 @@ function App() {
                         <Zap className="explorer-pin" size={19} aria-hidden="true" />
                         {isTesla ? (
                           <span className="operator-tag tesla" title="테슬라코리아">
-                            <TeslaEmblem size={10} />
+                            <TeslaEmblem />
                             <span>테슬라</span>
                           </span>
                         ) : (
@@ -2553,7 +2553,7 @@ function App() {
                             <div className="mobile-onroute-name-row">
                               {isTesla ? (
                                 <span className="operator-tag tesla">
-                                  <TeslaEmblem size={9} />
+                                  <TeslaEmblem />
                                   <span>테슬라</span>
                                 </span>
                               ) : (

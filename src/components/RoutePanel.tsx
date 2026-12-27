@@ -870,7 +870,7 @@ export function RoutePanel({
                         aria-label={`경유 ${idx + 1} 좌표를 Tesla 앱으로 공유`}
                         title="Tesla 앱으로 경유지 공유"
                       >
-                        <TeslaEmblem size={11} />
+                        <TeslaEmblem />
                       </button>
                     )}
                     <button
@@ -1085,7 +1085,7 @@ export function RoutePanel({
                           };
                           const content = (
                             <>
-                              <Icon size={15} aria-hidden="true" />
+                              <Icon size={color === "tesla" ? 16 : 15} aria-hidden="true" />
                               <span>{label}</span>
                             </>
                           );
@@ -1142,7 +1142,7 @@ export function RoutePanel({
                         aria-label={`경유 ${idx + 1} 좌표를 Tesla 앱으로 공유`}
                         title="Tesla 앱으로 경유지 공유"
                       >
-                        <TeslaEmblem size={11} />
+                        <TeslaEmblem />
                       </button>
                     )}
                     <button

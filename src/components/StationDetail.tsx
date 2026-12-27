@@ -99,7 +99,7 @@ export function StationDetail({
           <div className="detail-badges">
             {isTesla && (
               <span className="badge badge-tesla">
-                <TeslaEmblem size={11} /> 테슬라 슈퍼차저
+                <TeslaEmblem size={20} /> 테슬라 슈퍼차저
               </span>
             )}
             {station.hasPureNacs && <span className="badge badge-nacs">NACS (09)</span>}
@@ -113,7 +113,7 @@ export function StationDetail({
           <h2>
             {isTesla ? (
               <span className="operator-tag tesla" title="테슬라코리아">
-                <TeslaEmblem size={11} />
+                <TeslaEmblem size={18} />
                 <span>테슬라</span>
               </span>
             ) : (
@@ -232,7 +232,7 @@ export function StationDetail({
                 className="share-primary-btn tesla"
                 onClick={handleMobileShare}
               >
-                <TeslaEmblem size={15} /> Tesla 공유
+                <TeslaEmblem size={16} /> Tesla 공유
               </button>
               <button
                 type="button"

@@ -993,6 +993,7 @@ body,
 }
 
 .badge-tesla {
+  gap: 5px;
   background: #e31937;
   color: #ffffff;
 }
@@ -1200,6 +1201,7 @@ body,
 }
 
 .operator-tag.tesla {
+  gap: 4px;
   background: #e31937;
   color: #ffffff;
 }
@@ -1985,8 +1987,8 @@ body,
 
 .route-waypoint-chip .route-waypoint-tesla-btn,
 .app-shell.dark-mode .route-waypoint-chip .route-waypoint-tesla-btn {
-  width: 20px;
-  height: 20px;
+  width: 26px;
+  height: 26px;
   border-radius: 9999px;
   background: #c21624;
   color: #ffffff;
