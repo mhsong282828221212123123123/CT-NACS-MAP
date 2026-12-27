@@ -307,12 +307,7 @@ export function StationDetail({
               ))}
           </div>
           {station.hasLiveStatus === false ? (
-            <div className="sc-info-note">
-              {station.stallSummary && <div className="sc-stall-summary">{station.stallSummary}</div>}
-              <p>
-                출처: supercharge.info · 실시간 빈자리 및 요금은 Tesla 앱에서 확인해 주세요.
-              </p>
-            </div>
+            <div className="sc-info-note"><p>실시간 충전 상태를 제공하지 않는 충전소입니다.</p></div>
           ) : (
             <div className="charger-grid">
               {station.chargers.map((charger) => {

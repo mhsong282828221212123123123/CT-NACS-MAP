@@ -34,10 +34,8 @@ export interface NacsStation {
   availableCount: number;
   chargingCount: number;
   totalCount: number;
-  dataSource?: 'evcharger' | 'supercharge.info';
+  dataSource?: 'evcharger';
   hasLiveStatus?: boolean;
-  otherEVs?: boolean;
-  stallSummary?: string;
   chargers: NacsCharger[];
 }
 

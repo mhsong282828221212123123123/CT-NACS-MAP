@@ -292,12 +292,6 @@ export interface RestAreaCheckTarget {
   addr?: string;
 }
 
-const KNOWN_ONE_WAY_HIGHWAY_STATION_IDS = new Set([
-  'SC-10830', // 평창휴게소 (인천방향) · 63 Tapgeori-gil
-  'SC-11453', // 파주 자유로휴게소 (문산방향) · 2210 Jayu-ro
-  'SC-6123', // 고양 행주 자유제일주유소 (서울방향) · 487 Jayu-ro
-]);
-
 const BIDIRECTIONAL_SHARED_PLAZA_RE = /행담도|276\s*Seohaean\s*Expressway/i;
 const HIGHWAY_REST_AREA_RE =
   /휴게소|졸음쉼터|Rest\s*Area|Service\s*Area|Expressway|고속도로|Jayu-?ro|자유로|Tapgeori-gil/i;
@@ -317,7 +311,7 @@ export function isOppositeDirectionRestArea(
   const text = `${target.statNm} ${target.addr ?? ''}`;
 
   // Shared bidirectional plaza accessible from both directions (e.g. Haengdamdo).
-  if (target.statId === 'SC-6058' || BIDIRECTIONAL_SHARED_PLAZA_RE.test(text)) {
+  if (BIDIRECTIONAL_SHARED_PLAZA_RE.test(text)) {
     return false;
   }
 
@@ -344,9 +338,6 @@ export function isOppositeDirectionRestArea(
   }
 
   if (side !== 'left') return false;
-  if (target.statId && KNOWN_ONE_WAY_HIGHWAY_STATION_IDS.has(target.statId)) {
-    return true;
-  }
   return HIGHWAY_REST_AREA_RE.test(text);
 }
 
@@ -362,12 +353,6 @@ export function isHighwayRestAreaStation(station: string | RestAreaCheckTarget):
   const target: RestAreaCheckTarget =
     typeof station === 'string' ? { statNm: station } : station;
   const text = `${target.statNm} ${target.addr ?? ''}`;
-  if (
-    target.statId === 'SC-6058' ||
-    (target.statId && KNOWN_ONE_WAY_HIGHWAY_STATION_IDS.has(target.statId))
-  ) {
-    return true;
-  }
   return BIDIRECTIONAL_SHARED_PLAZA_RE.test(text) || HIGHWAY_REST_AREA_RE.test(text);
 }
 

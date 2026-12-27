@@ -1,3 +1,4 @@
+import { evChargerDataset } from './lib/nacs-dataset.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
@@ -54,20 +55,14 @@ function getDatasetTimestamp(dataset) {
   return Number.isFinite(ts) ? ts : 0;
 }
 
-function hasSuperchargerData(dataset) {
-  return Boolean(dataset?.stations?.some((st) => st.dataSource === 'supercharge.info'));
-}
-
 function pickBaseDataset(localData, liveData) {
   const candidates = [localData, liveData].filter((d) => d && Array.isArray(d.stations));
   if (candidates.length === 0) return null;
 
   const nonSample = candidates.filter((d) => d.isSample === false);
   const pool = nonSample.length > 0 ? nonSample : candidates;
-  const withSc = pool.filter(hasSuperchargerData);
-  const finalPool = withSc.length > 0 ? withSc : pool;
-  finalPool.sort((a, b) => getDatasetTimestamp(b) - getDatasetTimestamp(a));
-  return finalPool[0];
+  pool.sort((a, b) => getDatasetTimestamp(b) - getDatasetTimestamp(a));
+  return evChargerDataset(pool[0]);
 }
 
 function recordStatusItems(statusMap, items) {

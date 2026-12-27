@@ -1099,7 +1099,7 @@ function App() {
 
       if (normalizedQuery) {
         const haystack =
-          `${st.statNm} ${st.addr} ${st.busiNm} ${st.location} ${st.stallSummary ?? ''}`.toLowerCase();
+          `${st.statNm} ${st.addr} ${st.busiNm} ${st.location}`.toLowerCase();
         if (!haystack.includes(normalizedQuery)) return false;
       }
       return true;
