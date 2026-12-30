@@ -1,4 +1,4 @@
-import { loadTeslaVehicles } from './utils/teslaVehicles';
+import { hasChargeReading, loadTeslaVehicles } from './utils/teslaVehicles';
 import { FoldBody, FoldButton, useWindowFold } from './components/WindowFold';
 import { Presence } from './components/Presence';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -402,6 +402,17 @@ function loadStoredDarkMode(): boolean {
   }
 }
 
+// Persist preferences only. Telemetry is valid for the current foreground session.
+function vehiclePreferences(state: Partial<VehicleChargeState>) {
+  return {
+    source: 'tesla' as const,
+    enabled: state.enabled === true,
+    vin: state.vin,
+    vehicleName: state.vehicleName,
+    safetyMarginPct: normalizeSafetyMarginPct(state.safetyMarginPct),
+  };
+}
+
 function loadStoredVehicleState(): VehicleChargeState {
   if (typeof window === 'undefined') return DEFAULT_VEHICLE_STATE;
   try {
@@ -409,18 +420,8 @@ function loadStoredVehicleState(): VehicleChargeState {
     if (!raw) return DEFAULT_VEHICLE_STATE;
     const parsed = JSON.parse(raw) as Partial<VehicleChargeState>;
     const safetyMarginPct = normalizeSafetyMarginPct(parsed.safetyMarginPct);
-    if (parsed.source !== 'tesla' || parsed.estRangeKm == null || parsed.batteryLevel == null) {
-      return { ...DEFAULT_VEHICLE_STATE, safetyMarginPct };
-    }
-    return {
-      ...DEFAULT_VEHICLE_STATE,
-      ...parsed,
-      enabled: Boolean(parsed.enabled),
-      source: 'tesla',
-      batteryLevel: Number(parsed.batteryLevel),
-      estRangeKm: Number(parsed.estRangeKm),
-      safetyMarginPct,
-    };
+    if (parsed.source !== 'tesla') return { ...DEFAULT_VEHICLE_STATE, safetyMarginPct };
+    return { ...DEFAULT_VEHICLE_STATE, ...vehiclePreferences(parsed) };
   } catch {
     return DEFAULT_VEHICLE_STATE;
   }
@@ -578,7 +579,7 @@ function App() {
   const vehicleStateRef = useRef<VehicleChargeState>(vehicleState);
   vehicleStateRef.current = vehicleState;
   const [vehicleRefreshing, setVehicleRefreshing] = useState(false);
-  const vehicleRefreshingRef = useRef<boolean>(false);
+  const vehicleRequestRef = useRef<AbortController | null>(null);
   const currentSessionRef = useRef(teslaSessionId);
   currentSessionRef.current = teslaSessionId;
   const startupSessionRef = useRef<string | null>(null);
@@ -609,10 +610,13 @@ function App() {
       const initialVin = vehicleStateRef.current.vin;
       let vin = initialVin;
       let vehicleName = vehicleStateRef.current.vehicleName;
+      if (!STATUS_API_BASE || !teslaSessionId || (!vin && !startup) || vehicleRequestRef.current) return;
+      const request = new AbortController();
+      vehicleRequestRef.current = request;
       const isCurrent = () =>
+        !request.signal.aborted &&
         currentSessionRef.current === teslaSessionId && vehicleStateRef.current.vin === initialVin;
-      if (!STATUS_API_BASE || !teslaSessionId || (!vin && !startup) || vehicleRefreshingRef.current) return;
-      vehicleRefreshingRef.current = true;
+      let timeout: number | undefined;
       setVehicleRefreshing(true);
       lastVehicleAutoAttemptAtRef.current = Date.now();
       try {
@@ -630,12 +634,13 @@ function App() {
           if (!vin) return;
           vehicleName = first?.displayName;
         }
+        timeout = window.setTimeout(() => request.abort(), 15000);
         const res = await fetch(
           `${STATUS_API_BASE}/tesla/charge-state?vin=${encodeURIComponent(vin)}&wake=0`,
           {
             headers: { 'X-Tesla-Session': teslaSessionId },
             cache: 'no-store',
-            signal: AbortSignal.timeout(15000),
+            signal: request.signal,
           },
         );
         const payload = (await res.json()) as {
@@ -664,7 +669,7 @@ function App() {
           }
           return;
         }
-        if (!res.ok || !payload.ok || payload.estRangeKm == null) {
+        if (!res.ok || !payload.ok || !hasChargeReading(payload)) {
           if (!silent) {
             showVehicleNote('충전 상태 조회 실패');
           }
@@ -677,8 +682,8 @@ function App() {
           source: 'tesla',
           vin,
           vehicleName: vehicleName || 'Tesla 차량',
-          batteryLevel: Number(payload.batteryLevel ?? prev.batteryLevel),
-          estRangeKm: Number(payload.estRangeKm ?? prev.estRangeKm),
+          batteryLevel: payload.batteryLevel,
+          estRangeKm: payload.estRangeKm,
           ratedRangeKm: payload.ratedRangeKm,
           chargingState: payload.chargingState,
           chargeLimitSoc: payload.chargeLimitSoc,
@@ -687,12 +692,15 @@ function App() {
         }));
         showVehicleNote(silent ? '배터리 자동 갱신됨' : '최신 상태 반영됨');
       } catch {
-        if (!silent) {
+        if (!silent && vehicleRequestRef.current === request) {
           showVehicleNote('충전 상태 조회 실패');
         }
       } finally {
-        vehicleRefreshingRef.current = false;
-        setVehicleRefreshing(false);
+        window.clearTimeout(timeout);
+        if (vehicleRequestRef.current === request) {
+          vehicleRequestRef.current = null;
+          setVehicleRefreshing(false);
+        }
       }
     },
     [teslaSessionId, showVehicleNote],
@@ -706,7 +714,7 @@ function App() {
   const maybeAutoRefreshVehicle = useCallback(() => {
     const cur = vehicleStateRef.current;
     if (!STATUS_API_BASE || !teslaSessionId) return;
-    if (vehicleRefreshingRef.current) return;
+    if (vehicleRequestRef.current) return;
     if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
 
     if (startupSessionRef.current !== teslaSessionId) {
@@ -731,24 +739,37 @@ function App() {
       return;
     }
     maybeAutoRefreshVehicle();
+    const invalidate = () => {
+      startupSessionRef.current = null;
+      vehicleRequestRef.current?.abort();
+      vehicleRequestRef.current = null;
+      setVehicleRefreshing(false);
+      setVehicleRefreshNote(null);
+      setVehicleState(prev => ({ ...DEFAULT_VEHICLE_STATE, ...vehiclePreferences(prev) }));
+    };
     const handleResume = () => {
       if (typeof document === 'undefined' || document.visibilityState === 'visible') {
         maybeAutoRefreshVehicle();
       }
     };
+    const handleVisibility = () => document.hidden ? invalidate() : handleResume();
+    window.addEventListener('pagehide', invalidate);
+    window.addEventListener('pageshow', handleResume);
     window.addEventListener('focus', handleResume);
-    document.addEventListener('visibilitychange', handleResume);
+    document.addEventListener('visibilitychange', handleVisibility);
     const timer = window.setInterval(maybeAutoRefreshVehicle, 60_000);
     return () => {
+      window.removeEventListener('pagehide', invalidate);
+      window.removeEventListener('pageshow', handleResume);
       window.removeEventListener('focus', handleResume);
-      document.removeEventListener('visibilitychange', handleResume);
+      document.removeEventListener('visibilitychange', handleVisibility);
       window.clearInterval(timer);
     };
   }, [teslaSessionId, maybeAutoRefreshVehicle]);
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(VEHICLE_STATE_STORAGE_KEY, JSON.stringify(vehicleState));
+      window.localStorage.setItem(VEHICLE_STATE_STORAGE_KEY, JSON.stringify(vehiclePreferences(vehicleState)));
     } catch {
       // Ignore storage errors.
     }
@@ -1267,10 +1288,10 @@ function App() {
   }, [activeRoute, routeIndex, onRouteStations, vehicleState.enabled]);
 
   const rangeAdvice = useMemo(() => {
-    if (!activeRoute || !routeIndex || !vehicleState.enabled) return null;
+    if (!activeRoute || !routeIndex || !vehicleState.enabled || !vehicleState.fetchedAt || !teslaSessionId) return null;
     const distanceKm = activeRoute.summary.distance / 1000 || routeIndex.totalKm;
     return evaluateRangeBasedRecommendation(rangeStations, distanceKm, vehicleState);
-  }, [activeRoute, routeIndex, rangeStations, vehicleState]);
+  }, [activeRoute, routeIndex, rangeStations, vehicleState, teslaSessionId]);
 
   const routeWarnings = useMemo(() => new Map(
     rangeStations.map((station) => [
@@ -2713,6 +2734,7 @@ function App() {
           apiBase={STATUS_API_BASE}
           darkMode={darkMode}
           vehicleState={vehicleState}
+          vehicleRefreshing={vehicleRefreshing}
           teslaSessionId={teslaSessionId}
           oauthNotice={teslaOAuthNotice}
           onChangeDarkMode={setDarkMode}

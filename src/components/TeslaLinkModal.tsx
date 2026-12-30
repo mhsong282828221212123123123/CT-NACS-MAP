@@ -1,7 +1,7 @@
-import { loadTeslaVehicles } from '../utils/teslaVehicles';
+import { hasChargeReading, loadTeslaVehicles } from '../utils/teslaVehicles';
 import { FoldBody, FoldButton, useWindowFold } from './WindowFold';
 import { Presence } from './Presence';
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
   BatteryCharging,
   Car,
@@ -28,6 +28,7 @@ interface TeslaLinkModalProps {
   children: React.ReactNode;
   darkMode: boolean;
   vehicleState: VehicleChargeState;
+  vehicleRefreshing: boolean;
   teslaSessionId: string | null;
   oauthNotice?: string | null;
   onChangeDarkMode: (dark: boolean) => void;
@@ -52,6 +53,7 @@ export function TeslaLinkModal({
   children,
   darkMode,
   vehicleState,
+  vehicleRefreshing,
   teslaSessionId,
   oauthNotice = null,
   onChangeDarkMode,
@@ -111,9 +113,28 @@ export function TeslaLinkModal({
     };
   }, [apiBase, retry]);
 
+  const readingEpoch = useRef(0);
+  useEffect(() => {
+    const invalidate = () => {
+      readingEpoch.current++;
+      setChargeLoading(false);
+      setIsAsleep(false);
+      setApiInfo(null);
+    };
+    const handleVisibility = () => { if (document.hidden) invalidate(); };
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('pagehide', invalidate);
+    return () => {
+      readingEpoch.current++;
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('pagehide', invalidate);
+    };
+  }, [teslaSessionId]);
+
   const fetchChargeState = useCallback(
     async (vin: string, displayName: string | undefined, wake: boolean) => {
       if (!apiBase || !teslaSessionId || !vin) return;
+      const epoch = ++readingEpoch.current;
       setChargeLoading(true);
       setApiError(null);
       setApiInfo(null);
@@ -140,6 +161,7 @@ export function TeslaLinkModal({
           fetchedAt?: string;
         };
 
+        if (epoch !== readingEpoch.current) return;
         if (res.status === 401) {
           onClearSession();
           setApiError(payload.error || '테슬라 연동 세션이 만료되었습니다. 다시 연결해 주세요.');
@@ -150,7 +172,7 @@ export function TeslaLinkModal({
           setApiInfo(payload.error || '차량이 절전 상태입니다.');
           return;
         }
-        if (!res.ok || !payload.ok || payload.estRangeKm == null) {
+        if (!res.ok || !payload.ok || !hasChargeReading(payload)) {
           setApiError(payload.error || '차량 충전 상태를 불러오지 못했습니다.');
           return;
         }
@@ -160,8 +182,8 @@ export function TeslaLinkModal({
           source: 'tesla',
           vin,
           vehicleName: displayName || vehicleState.vehicleName || 'Tesla 차량',
-          batteryLevel: Number(payload.batteryLevel ?? 0),
-          estRangeKm: Number(payload.estRangeKm ?? 0),
+          batteryLevel: payload.batteryLevel,
+          estRangeKm: payload.estRangeKm,
           ratedRangeKm: payload.ratedRangeKm,
           chargingState: payload.chargingState,
           chargeLimitSoc: payload.chargeLimitSoc,
@@ -170,9 +192,10 @@ export function TeslaLinkModal({
         }));
         setApiInfo('실시간 차량 충전 상태를 반영했습니다.');
       } catch {
+        if (epoch !== readingEpoch.current) return;
         setApiError('차량 상태 조회 중 네트워크 오류가 발생했습니다.');
       } finally {
-        setChargeLoading(false);
+        if (epoch === readingEpoch.current) setChargeLoading(false);
       }
     },
     [
@@ -253,7 +276,7 @@ export function TeslaLinkModal({
     });
   };
 
-  const hasTelemetry = vehicleState.estRangeKm > 0 && vehicleState.batteryLevel > 0;
+  const hasTelemetry = Boolean(teslaSessionId) && hasChargeReading(vehicleState);
   const selectedVehicleObj = vehicles.find((v) => (v.vin || v.id) === selectedVin);
 
   return (
@@ -433,7 +456,7 @@ export function TeslaLinkModal({
                     <button
                       type="button"
                       className="tesla-btn-primary"
-                      disabled={chargeLoading || !selectedVin}
+                      disabled={chargeLoading || vehicleRefreshing || !selectedVin}
                       onClick={() =>
                         void fetchChargeState(selectedVin, selectedVehicleObj?.displayName, false)
                       }
@@ -456,7 +479,7 @@ export function TeslaLinkModal({
                     <button
                       type="button"
                       className="tesla-btn-wake"
-                      disabled={chargeLoading}
+                      disabled={chargeLoading || vehicleRefreshing}
                       onClick={() =>
                         void fetchChargeState(selectedVin, selectedVehicleObj?.displayName, true)
                       }
@@ -467,6 +490,11 @@ export function TeslaLinkModal({
                   </div>
                 )}
 
+                {!hasTelemetry && !isAsleep && !apiError && (
+                  <p className="tesla-muted" role="status">
+                    {vehicleRefreshing || chargeLoading ? '현재 배터리 확인 중…' : '현재 배터리를 확인할 수 없습니다. 충전 상태를 다시 불러와 주세요.'}
+                  </p>
+                )}
                 {hasTelemetry && vehicleState.fetchedAt && (
                   <div className="tesla-telemetry-meta">
                     <span>배터리 {vehicleState.batteryLevel}%</span>

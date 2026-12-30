@@ -25,3 +25,11 @@ export function loadTeslaVehicles(apiBase: string, session: string) {
   pending.set(key, request);
   return request;
 }
+
+export function hasChargeReading<T extends { batteryLevel?: number; estRangeKm?: number; fetchedAt?: string }>(
+  data: T,
+): data is T & { batteryLevel: number; estRangeKm: number; fetchedAt: string } {
+  return typeof data.batteryLevel === 'number' && data.batteryLevel >= 0 && data.batteryLevel <= 100 &&
+    typeof data.estRangeKm === 'number' && Number.isFinite(data.estRangeKm) && data.estRangeKm >= 0 &&
+    Number.isFinite(Date.parse(data.fetchedAt ?? ''));
+}
