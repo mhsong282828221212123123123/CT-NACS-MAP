@@ -1,3 +1,4 @@
+import { StationBadge, AddedBadge } from './NewBadge';
 import { Loader2, Plus, Sparkles } from 'lucide-react';
 import type { RouteRecommendation } from '../types';
 import { formatDistance, getOperatorShortName, isTeslaStation } from '../utils/geo';
@@ -75,7 +76,7 @@ export function RouteDetourList({
                     ) : (
                       <span className="operator-tag">{getOperatorShortName(station)}</span>
                     )}
-                    {station.statNm}
+                    <StationBadge station={station} />{station.statNm}
                   </span>
                 </div>
                 <div className="route-rec-card-bottom">
@@ -84,6 +85,7 @@ export function RouteDetourList({
                     {station.hasLiveStatus === false
                       ? `총 ${station.totalCount}기`
                       : `대기 ${station.availableCount}/${station.totalCount}`}
+                    <AddedBadge station={station} />
                   </span>
                   <span className="route-rec-add">
                     <Plus size={11} /> 경유 추가

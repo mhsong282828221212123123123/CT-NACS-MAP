@@ -1,3 +1,4 @@
+import { hasAddedCharger, isRecent } from '../utils/newBadges';
 import { arrangeStationBadges } from '../utils/markerLayout';
 import { Presence } from './Presence';
 import { useEffect, useRef, useState } from 'react';
@@ -170,6 +171,11 @@ function createStationMarkerHtml(
   const isTesla = isTeslaStation(station);
   const badge = isRecommendedPick ? MAP_PICK_BADGE_HTML : '';
 
+  const newSite = isRecent(station.firstSeenAt)
+    ? '<span class="new-badge" title="신규 충전소">NEW</span>' : '';
+  const expansion = hasAddedCharger(station)
+    ? '<span class="new-badge added" title="충전기 증설">NEW</span>' : '';
+
   if (isTesla) {
     const badgeText = hasLive
       ? `${station.availableCount}/${station.totalCount}`
@@ -218,7 +224,7 @@ function createStationMarkerHtml(
           line-height:1;
           white-space:nowrap;
         ">
-          ${badgeText}
+          ${newSite}${badgeText}${expansion}
         </div>${badge}
       </div>
     `;
@@ -246,12 +252,12 @@ function createStationMarkerHtml(
       font-weight:700;
       line-height:1;
       white-space:nowrap;
-      transform:${isSelected ? 'scale(1.12)' : 'scale(1)'};
+      transform:${newSite || expansion ? 'translateX(calc(34px - 50%))' : ''} ${isSelected ? 'scale(1.12)' : 'scale(1)'};
       transition:transform 0.15s ease;
       cursor:pointer;
     " title="${escapeHtml(station.statNm)}">
-      <span style="font-size:10px;opacity:0.9;">${label}</span>
-      <span>${badgeText}</span>${badge}
+      ${newSite}<span style="font-size:10px;opacity:0.9;">${label}</span>
+      <span>${badgeText}</span>${expansion}${badge}
     </div>
   `;
 }

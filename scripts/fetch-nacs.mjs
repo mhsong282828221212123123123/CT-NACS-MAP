@@ -1,4 +1,4 @@
-import { evChargerDataset } from './lib/nacs-dataset.mjs';
+import { evChargerDataset, trackAdditions } from './lib/nacs-dataset.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
@@ -196,6 +196,12 @@ async function main() {
     isSample: false,
     stations: groupNacsStations(allItems).sort((a, b) => a.statNm.localeCompare(b.statNm, 'ko')),
   });
+
+  const previous = await fs.readFile(NACS_JSON_PATH, "utf8").then(JSON.parse).catch(error => {
+    if (error.code !== "ENOENT") throw error;
+    return null;
+  });
+  trackAdditions(payload, previous);
 
   await fs.mkdir(path.dirname(NACS_JSON_PATH), { recursive: true });
   await fs.writeFile(NACS_JSON_PATH, JSON.stringify(payload), 'utf8');

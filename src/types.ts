@@ -1,4 +1,5 @@
 export interface NacsCharger {
+  addedAt?: string;
   chgerId: string;
   chgerType: string;
   stat: string;
@@ -11,6 +12,7 @@ export interface NacsCharger {
 }
 
 export interface NacsStation {
+  firstSeenAt?: string;
   statId: string;
   statNm: string;
   addr: string;

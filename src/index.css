@@ -4566,3 +4566,30 @@ body,
   transform-origin: left center;
   z-index: -1;
 }
+
+.new-badge {
+  display: inline-block;
+  flex: none;
+  margin-right: 4px;
+  padding: 2px 4px;
+  border-radius: 5px;
+  background: #1d4ed8;
+  color: white;
+  font: 800 10px/1.1 'Pretendard', sans-serif;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.new-badge.added {
+  margin: 0 0 0 4px;
+  background: #ffcf54;
+  color: #442600;
+}
+
+.charger-item-top {
+  flex-wrap: wrap;
+}
+
+.station-card-avail {
+  white-space: nowrap;
+}

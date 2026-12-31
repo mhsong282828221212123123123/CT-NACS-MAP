@@ -1,3 +1,5 @@
+import { NEW_PERIOD } from './utils/newBadges';
+import { StationBadge, AddedBadge } from './components/NewBadge';
 import { hasChargeReading, loadTeslaVehicles } from './utils/teslaVehicles';
 import { FoldBody, FoldButton, useWindowFold } from './components/WindowFold';
 import { Presence } from './components/Presence';
@@ -441,6 +443,25 @@ function loadStoredTeslaSession(): string | null {
 
 function App() {
   const [dataset, setDataset] = useState<NacsDataset | null>(null);
+  // Expire badges even when the map stays open without a status change.
+  useEffect(() => {
+    if (!dataset) return;
+    const now = Date.now();
+    let next = Infinity;
+    for (const station of dataset.stations) {
+      for (const date of [station.firstSeenAt, ...station.chargers.map(c => c.addedAt)]) {
+        if (!date) continue;
+        const expiry = Date.parse(date) + NEW_PERIOD;
+        if (expiry > now) next = Math.min(next, expiry);
+      }
+    }
+    if (!Number.isFinite(next)) return;
+    const timer = window.setTimeout(() => {
+      setDataset(prev => prev && { ...prev, stations: [...prev.stations] });
+    }, next - now + 1);
+    return () => window.clearTimeout(timer);
+  }, [dataset]);
+
   const [dataError, setDataError] = useState<string | null>(null);
   const [loadingData, setLoadingData] = useState(true);
   const [splashPhase, setSplashPhase] = useState<'show' | 'leaving' | 'gone'>('show');
@@ -2295,7 +2316,7 @@ function App() {
                             {getOperatorShortName(station)}
                           </span>
                         )}
-                        {station.statNm}
+                        <StationBadge station={station} />{station.statNm}
                         {isRecommendedPick && <span className="onroute-pick-badge">추천</span>}
                       </span>
                       {activeRoute && station.routeProgressKm != null ? (
@@ -2325,7 +2346,7 @@ function App() {
                             station.availableCount > 0 ? 'ok' : 'none'
                           }`}
                         >
-                          대기 {station.availableCount}/{station.totalCount}
+                          대기 {station.availableCount}/{station.totalCount}<AddedBadge station={station} />
                         </span>
                       )}
                       <span className="station-card-meta">
@@ -2580,7 +2601,7 @@ function App() {
                               ) : (
                                 <span className="operator-tag">{getOperatorShortName(station)}</span>
                               )}
-                              <span className="mobile-onroute-name">{station.statNm}</span>
+                              <span className="mobile-onroute-name"><StationBadge station={station} />{station.statNm}</span>
                               {isRecommendedPick && <span className="onroute-pick-badge">추천</span>}
                               {station.routeProgressKm != null && (
                                 <span className="mobile-onroute-prog">
@@ -2592,7 +2613,7 @@ function App() {
                               <span className={`mobile-onroute-status ${statusClass}`}>
                                 {statusLabel}
                               </span>
-                              <span className="mobile-onroute-seats">{seatsLabel}</span>
+                              <span className="mobile-onroute-seats">{seatsLabel}<AddedBadge station={station} /></span>
                             </div>
                           </button>
                           <button

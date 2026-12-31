@@ -1,3 +1,4 @@
+import { StationBadge, AddedBadge } from './NewBadge';
 import { FoldBody, FoldButton, useWindowFold } from './WindowFold';
 import { Presence } from './Presence';
 import { useEffect, useState } from 'react';
@@ -121,7 +122,7 @@ export function StationDetail({
                 {getOperatorShortName(station)}
               </span>
             )}
-            {station.statNm}
+            <StationBadge station={station} />{station.statNm}
           </h2>
         </div>
         <FoldButton fold={windowFold} title="충전소 상세 정보" />
@@ -340,7 +341,7 @@ export function StationDetail({
                 return (
                   <div key={charger.chgerId} className={`charger-item tone-${meta.tone}`}>
                     <div className="charger-item-top">
-                      <span className="charger-id">#{charger.chgerId}</span>
+                      <span className="charger-id">#{charger.chgerId}<AddedBadge addedAt={charger.addedAt} /></span>
                       <span className={`charger-status tone-${meta.tone}`}>{meta.label}</span>
                     </div>
                     <div className="charger-item-meta">

@@ -56,6 +56,10 @@ function getDatasetTimestamp(dataset) {
 }
 
 function pickBaseDataset(localData, liveData) {
+  // Never replace the current master and its first-seen dates with a newer status-only snapshot.
+  if (localData?.masterUpdatedAt && localData.masterUpdatedAt !== liveData?.masterUpdatedAt) {
+    return evChargerDataset(localData);
+  }
   const candidates = [localData, liveData].filter((d) => d && Array.isArray(d.stations));
   if (candidates.length === 0) return null;
 
