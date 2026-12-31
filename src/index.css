@@ -4593,3 +4593,21 @@ body,
 .station-card-avail {
   white-space: nowrap;
 }
+
+.new-badge.map-new {
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  left: 100%;
+  transform: translate(-5px, -80%);
+  margin: 0;
+  padding: 2px 4px;
+  border: 1px solid white;
+  border-radius: 6px;
+  box-shadow: 0 1px 4px #0f172a4d;
+  pointer-events: none;
+}
+
+.map-new + .map-pick-label {
+  top: 100%;
+}

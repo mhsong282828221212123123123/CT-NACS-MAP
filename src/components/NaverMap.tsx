@@ -95,7 +95,7 @@ function escapeHtml(text: string): string {
 
 const TESLA_MARKER_LOGO = `<img src="${teslaLogo}" width="20" height="20" alt="" draggable="false" />`;
 const TESLA_MARKER_SIZE = 32;
-// 국내 5km 축척부터는 선택 및 경로 안내 여부와 관계없이 원만 표시한다.
+// 국내 5km 축척부터는 로고와 수량을 숨기고 원과 NEW 표시만 유지한다.
 const TESLA_CIRCLE_MAX_ZOOM = 11;
 
 const MAP_PICK_BADGE_HTML = '<span class="onroute-pick-badge map-pick-label">추천</span>';
@@ -105,9 +105,18 @@ function badgeWithLeader(content: string, id: string, priority: number, x: numbe
     ${content}<span hidden aria-hidden="true" style="left:${x}px;top:${y}px"></span></div>`;
 }
 
+function mapNewBadge(station: NacsStationWithDistance) {
+  const site = isRecent(station.firstSeenAt);
+  const added = hasAddedCharger(station);
+  if (!site && !added) return '';
+  const label = site && added ? '신규 충전소 · 충전기 증설' : site ? '신규 충전소' : '충전기 증설';
+  return `<span class="new-badge map-new${site ? '' : ' added'}" title="${label}">NEW</span>`;
+}
+
 function createDotMarkerHtml(
   station: NacsStationWithDistance,
   isRecommendedPick: boolean,
+  newBadge: string,
 ): string {
   const isTesla = isTeslaStation(station);
   const badge = isRecommendedPick ? MAP_PICK_BADGE_HTML : '';
@@ -122,7 +131,7 @@ function createDotMarkerHtml(
         border:1.5px solid #ffffff;
         box-shadow:0 1px 4px rgba(227,25,55,0.45);
         cursor:pointer;
-      " title="${escapeHtml(station.statNm)}">${badge}</div>
+      " title="${escapeHtml(station.statNm)}">${newBadge}${badge}</div>
     `;
   }
 
@@ -137,13 +146,14 @@ function createDotMarkerHtml(
       border:1.5px solid #ffffff;
       box-shadow:0 1px 4px rgba(15,23,42,0.3);
       cursor:pointer;
-    " title="${escapeHtml(station.statNm)}">${badge}</div>
+    " title="${escapeHtml(station.statNm)}">${newBadge}${badge}</div>
   `;
 }
 
 function createCompactMarkerHtml(
   station: NacsStationWithDistance,
   isRecommendedPick: boolean,
+  newBadge: string,
 ): string {
   const badge = isRecommendedPick ? MAP_PICK_BADGE_HTML : '';
   const bg = isTeslaStation(station) ? '#E31937' : station.availableCount > 0 ? '#059669' : '#64748b';
@@ -157,7 +167,7 @@ function createCompactMarkerHtml(
       border:2px solid #ffffff;
       box-shadow:0 2px 6px rgba(15,23,42,0.3);
       cursor:pointer;
-    " title="${escapeHtml(station.statNm)}">${badge}</div>
+    " title="${escapeHtml(station.statNm)}">${newBadge}${badge}</div>
   `;
 }
 
@@ -165,16 +175,12 @@ function createStationMarkerHtml(
   station: NacsStationWithDistance,
   isSelected: boolean,
   isRecommendedPick: boolean,
+  newBadge: string,
 ): string {
   const hasLive = station.hasLiveStatus !== false;
   const hasAvail = hasLive && station.availableCount > 0;
   const isTesla = isTeslaStation(station);
   const badge = isRecommendedPick ? MAP_PICK_BADGE_HTML : '';
-
-  const newSite = isRecent(station.firstSeenAt)
-    ? '<span class="new-badge" title="신규 충전소">NEW</span>' : '';
-  const expansion = hasAddedCharger(station)
-    ? '<span class="new-badge added" title="충전기 증설">NEW</span>' : '';
 
   if (isTesla) {
     const badgeText = hasLive
@@ -208,7 +214,7 @@ function createStationMarkerHtml(
           margin-bottom:-4px;
           position:relative;
           z-index:2;
-        ">${TESLA_MARKER_LOGO}</div>
+        ">${TESLA_MARKER_LOGO}${newBadge}</div>
         <div style="
           display:inline-flex;
           align-items:center;
@@ -224,7 +230,7 @@ function createStationMarkerHtml(
           line-height:1;
           white-space:nowrap;
         ">
-          ${newSite}${badgeText}${expansion}
+          ${badgeText}
         </div>${badge}
       </div>
     `;
@@ -252,12 +258,12 @@ function createStationMarkerHtml(
       font-weight:700;
       line-height:1;
       white-space:nowrap;
-      transform:${newSite || expansion ? 'translateX(calc(34px - 50%))' : ''} ${isSelected ? 'scale(1.12)' : 'scale(1)'};
+      transform:${isSelected ? 'scale(1.12)' : 'scale(1)'};
       transition:transform 0.15s ease;
       cursor:pointer;
     " title="${escapeHtml(station.statNm)}">
-      ${newSite}<span style="font-size:10px;opacity:0.9;">${label}</span>
-      <span>${badgeText}</span>${expansion}${badge}
+      ${newBadge}<span style="font-size:10px;opacity:0.9;">${label}</span>
+      <span>${badgeText}</span>${badge}
     </div>
   `;
 }
@@ -669,9 +675,10 @@ export function NaverMap({
       let content: string;
       let anchor: unknown;
 
+      const newBadge = mapNewBadge(station);
       const circleOnly = isTesla && mapZoom <= TESLA_CIRCLE_MAX_ZOOM;
       if (!circleOnly && (isSelected || mapZoom > compactMaxZoom)) {
-        content = createStationMarkerHtml(station, isSelected, isRecommendedPick);
+        content = createStationMarkerHtml(station, isSelected, isRecommendedPick, newBadge);
         const x = isTesla ? 0 : 34;
         const y = isTesla ? TESLA_MARKER_SIZE + 12 : 14;
         if (spread) {
@@ -680,10 +687,10 @@ export function NaverMap({
         }
         anchor = new maps.Point(x, y);
       } else if (mapZoom <= dotMaxZoom) {
-        content = createDotMarkerHtml(station, !circleOnly && isRecommendedPick);
+        content = createDotMarkerHtml(station, !circleOnly && isRecommendedPick, newBadge);
         anchor = new maps.Point(5, 5);
       } else {
-        content = createCompactMarkerHtml(station, !circleOnly && isRecommendedPick);
+        content = createCompactMarkerHtml(station, !circleOnly && isRecommendedPick, newBadge);
         anchor = new maps.Point(7, 7);
       }
 
@@ -695,11 +702,13 @@ export function NaverMap({
           ? 175
           : isRecommendedPick
             ? 165
-            : isTesla
-              ? 120
-              : station.availableCount > 0
-                ? 100
-                : 50,
+            : newBadge
+              ? 150
+              : isTesla
+                ? 120
+                : station.availableCount > 0
+                  ? 100
+                  : 50,
         icon: {
           content,
           anchor,

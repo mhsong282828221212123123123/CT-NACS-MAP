@@ -58,13 +58,14 @@ export function arrangeStationBadges(container: HTMLElement) {
     const badge = marker.firstElementChild as HTMLElement;
     const rect = badge.getBoundingClientRect();
     if (!rect.width || !overlaps(rect, view)) continue;
-    const label = badge.querySelector('.map-pick-label')?.getBoundingClientRect();
-    const box = {
-      left: rect.left,
-      top: Math.min(rect.top, label?.top ?? rect.top),
-      right: label?.right ?? rect.right,
-      bottom: Math.max(rect.bottom, label?.bottom ?? rect.bottom),
-    };
+    const box = { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
+    for (const label of badge.querySelectorAll('.map-pick-label, .map-new')) {
+      const bounds = label.getBoundingClientRect();
+      box.left = Math.min(box.left, bounds.left);
+      box.top = Math.min(box.top, bounds.top);
+      box.right = Math.max(box.right, bounds.right);
+      box.bottom = Math.max(box.bottom, bounds.bottom);
+    }
     if (!placed.some(other => overlaps(box, other))) {
       placed.push(box);
     } else {
