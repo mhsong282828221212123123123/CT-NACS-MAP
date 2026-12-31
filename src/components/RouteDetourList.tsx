@@ -1,7 +1,7 @@
 import { StationBadge, AddedBadge } from './NewBadge';
 import { Loader2, Plus, Sparkles } from 'lucide-react';
 import type { RouteRecommendation } from '../types';
-import { formatDistance, getOperatorShortName, isTeslaStation } from '../utils/geo';
+import { formatDistance, getOperatorShortName, hasAvailabilityCount, isTeslaStation } from '../utils/geo';
 import { formatDeltaDistanceM, formatDeltaDurationMs } from '../utils/route';
 import { TeslaEmblem } from './TeslaEmblem';
 
@@ -82,8 +82,8 @@ export function RouteDetourList({
                 <div className="route-rec-card-bottom">
                   {deltaLabel && <span className="route-rec-delta">{deltaLabel}</span>}
                   <span className="route-rec-status">
-                    {station.hasLiveStatus === false
-                      ? `총 ${station.totalCount}기`
+                    {!hasAvailabilityCount(station)
+                      ? `${station.totalCount}기`
                       : `대기 ${station.availableCount}/${station.totalCount}`}
                     <AddedBadge station={station} />
                   </span>

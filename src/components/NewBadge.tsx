@@ -9,6 +9,6 @@ export function StationBadge({ station }: { station: NacsStation }) {
 
 export function AddedBadge({ station, addedAt }: { station?: NacsStation; addedAt?: string }) {
   return (station ? hasAddedCharger(station) : isRecent(addedAt))
-    ? <span className="new-badge added" title="충전기 증설" aria-label="충전기 증설">NEW</span>
+    ? <span className="new-badge added">추가증설</span>
     : null;
 }

@@ -50,6 +50,7 @@ import {
   formatDistance,
   getOperatorShortName,
   isMobileDevice,
+  hasAvailabilityCount,
   isTeslaStation,
 } from './utils/geo';
 import {
@@ -2338,8 +2339,10 @@ function App() {
                     </div>
                     <div className="station-card-addr">{station.addr}</div>
                     <div className="station-card-bottom">
-                      {station.hasLiveStatus === false ? (
-                        <span className="station-card-avail sc">총 {station.totalCount}기</span>
+                      {!hasAvailabilityCount(station) ? (
+                        <span className="station-card-avail sc">
+                          {station.totalCount}기<AddedBadge station={station} />
+                        </span>
                       ) : (
                         <span
                           className={`station-card-avail ${
@@ -2563,7 +2566,7 @@ function App() {
                       const isWp = routeWaypoints.some((wp) => wp.statId === station.statId);
                       const isRecommendedPick = station.statId === recommendedOnRouteStationId;
                       const wpFull = routeWaypoints.length >= MAX_ROUTE_WAYPOINTS;
-                      const noLive = station.hasLiveStatus === false;
+                      const noLive = !hasAvailabilityCount(station);
                       const statusClass = noLive
                         ? 'sc'
                         : station.availableCount > 0
@@ -2579,7 +2582,7 @@ function App() {
                             ? '충전중'
                             : '이용불가';
                       const seatsLabel = noLive
-                        ? `총 ${station.totalCount}기`
+                        ? `${station.totalCount}기`
                         : `여유 ${station.availableCount}/${station.totalCount}자리`;
 
                       return (

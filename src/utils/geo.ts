@@ -44,6 +44,15 @@ export function getChargerTypeLabel(chgerType: string): string {
   }
 }
 
+// Status polling stays enabled even when Tesla reports only unknown states.
+// Show zero only when every stall has reported a definite status.
+export function hasAvailabilityCount(station: NacsStation): boolean {
+  if (station.hasLiveStatus === false) return false;
+  if (!isTeslaStation(station) || station.availableCount > 0) return true;
+  return station.totalCount > 0 && station.chargers.length === station.totalCount &&
+    station.chargers.every(charger => ['2', '3', '4', '5', '6'].includes(charger.stat));
+}
+
 export interface ChargerStatusMeta {
   label: string;
   tone: 'available' | 'charging' | 'warning' | 'offline';

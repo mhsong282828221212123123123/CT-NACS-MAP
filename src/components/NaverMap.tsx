@@ -17,7 +17,7 @@ import type {
 } from '../types';
 import { reachableRoutePath, ROUTE_OPTION_LABELS } from '../utils/route';
 import teslaLogo from '../assets/tesla.png?no-inline';
-import { isTeslaStation } from '../utils/geo';
+import { hasAvailabilityCount, isTeslaStation } from '../utils/geo';
 
 interface NaverMapProps {
   stations: NacsStationWithDistance[];
@@ -108,9 +108,9 @@ function badgeWithLeader(content: string, id: string, priority: number, x: numbe
 function mapNewBadge(station: NacsStationWithDistance) {
   const site = isRecent(station.firstSeenAt);
   const added = hasAddedCharger(station);
-  if (!site && !added) return '';
-  const label = site && added ? '신규 충전소 · 충전기 증설' : site ? '신규 충전소' : '충전기 증설';
-  return `<span class="new-badge map-new${site ? '' : ' added'}" title="${label}">NEW</span>`;
+  const siteBadge = site ? '<span class="new-badge" title="신규 충전소">NEW</span>' : '';
+  const addedBadge = added ? '<span class="new-badge added">추가증설</span>' : '';
+  return site || added ? `<span class="map-new">${siteBadge}${addedBadge}</span>` : '';
 }
 
 function createDotMarkerHtml(
@@ -177,7 +177,7 @@ function createStationMarkerHtml(
   isRecommendedPick: boolean,
   newBadge: string,
 ): string {
-  const hasLive = station.hasLiveStatus !== false;
+  const hasLive = hasAvailabilityCount(station);
   const hasAvail = hasLive && station.availableCount > 0;
   const isTesla = isTeslaStation(station);
   const badge = isRecommendedPick ? MAP_PICK_BADGE_HTML : '';

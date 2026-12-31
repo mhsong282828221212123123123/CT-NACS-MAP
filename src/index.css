@@ -4594,18 +4594,23 @@ body,
   white-space: nowrap;
 }
 
-.new-badge.map-new {
+.map-new {
+  display: inline-flex;
+  gap: 2px;
   position: absolute;
   z-index: 3;
   top: 0;
   left: 100%;
   transform: translate(-5px, -80%);
+  pointer-events: none;
+}
+
+.map-new > .new-badge {
   margin: 0;
   padding: 2px 4px;
   border: 1px solid white;
   border-radius: 6px;
   box-shadow: 0 1px 4px #0f172a4d;
-  pointer-events: none;
 }
 
 .map-new + .map-pick-label {

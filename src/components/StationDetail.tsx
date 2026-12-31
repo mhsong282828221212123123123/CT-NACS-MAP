@@ -25,6 +25,7 @@ import {
   getChargerTypeLabel,
   getOperatorShortName,
   isMobileDevice,
+  hasAvailabilityCount,
   isTeslaStation,
 } from '../utils/geo';
 import { shareCoordinatesToTesla } from '../utils/routeShare';
@@ -65,6 +66,7 @@ export function StationDetail({
 }: StationDetailProps) {
   const distanceLabel = formatDistance(station.distanceKm);
   const isTesla = isTeslaStation(station);
+  const hasCount = hasAvailabilityCount(station);
   const showMobileShare = isMobileDevice();
   const windowFold = useWindowFold();
   const [showMoreApps, setShowMoreApps] = useState(false);
@@ -138,8 +140,8 @@ export function StationDetail({
 
       <FoldBody fold={windowFold}>
         <div className="detail-summary-row">
-          {station.hasLiveStatus === false ? (
-            <span className="status-pill sc">총 {station.totalCount}기 · 실시간 미제공</span>
+          {!hasCount ? (
+            <span className="status-pill sc">{station.totalCount}기</span>
           ) : (
             <span className={station.availableCount > 0 ? 'status-pill available' : 'status-pill busy'}>
               충전대기 {station.availableCount} / {station.totalCount}기
@@ -298,10 +300,10 @@ export function StationDetail({
                 pollLabel && (
                   <span
                     className={`charger-sync-time ${
-                      liveCheckedAt ? 'live' : isStale ? 'stale' : ''
+                      liveCheckedAt && hasCount ? 'live' : isStale ? 'stale' : ''
                     }`}
                   >
-                    {liveCheckedAt ? '실시간' : '조회'} {pollLabel}
+                    {liveCheckedAt && hasCount ? '실시간' : '조회'} {pollLabel}
                     {!liveCheckedAt && isStale ? ' (지연)' : ''}
                   </span>
                 )
