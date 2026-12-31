@@ -2040,7 +2040,7 @@ function App() {
         >
           <div className="intro-splash-content">
             <img
-              src={`${import.meta.env.BASE_URL}icon-512.png?v=2`}
+              src={`${import.meta.env.BASE_URL}icon-512.png?v=81`}
               alt=""
               className="intro-splash-logo"
               width={156}
@@ -2053,7 +2053,7 @@ function App() {
       <header className="top-bar">
         <div className="brand">
           <img
-            src={`${import.meta.env.BASE_URL}icon-192.png?v=2`}
+            src={`${import.meta.env.BASE_URL}icon-192.png?v=81`}
             alt="CT-NACS-MAP 아이콘"
             className="brand-icon-img"
             width={34}
